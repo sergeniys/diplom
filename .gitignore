@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+demo_dataset/
+full_dataset/
+gost_dataset/
+*.aux
+*.log
+*.pdf
