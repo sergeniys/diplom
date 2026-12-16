@@ -159,9 +159,20 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   % --- Edges & Branch Labels ---
 {% for cmd in edge_commands %}  {{ cmd }}
 {% endfor %}
-  % --- Fixed internal padding so current bounding box == PDF MediaBox (border=0pt) ---
-  \path ([xshift=-{{ margin_pt }}pt, yshift=-{{ margin_pt }}pt]current bounding box.south west)
-        ([xshift={{ margin_pt }}pt, yshift={{ margin_pt }}pt]current bounding box.north east);
+  % --- Adaptive A4-proportioned margins so current bounding box == PDF MediaBox (border=0pt) ---
+  % Prevents skinny 1:3+ strips that shrink arrowheads/text under YOLO letterbox!
+  \path (current bounding box.south west); \pgfgetlastxy{\rawminx}{\rawminy}
+  \path (current bounding box.north east); \pgfgetlastxy{\rawmaxx}{\rawmaxy}
+  \pgfmathsetmacro{\raww}{\rawmaxx - \rawminx}
+  \pgfmathsetmacro{\rawh}{\rawmaxy - \rawminy}
+  \pgfmathsetmacro{\basew}{\raww + 2*{{ margin_pt }}}
+  \pgfmathsetmacro{\baseh}{\rawh + 2*{{ margin_pt }}}
+  \pgfmathsetmacro{\targetw}{max(\basew, \baseh / 1.48)}
+  \pgfmathsetmacro{\targeth}{max(\baseh, \basew * 0.72)}
+  \pgfmathsetmacro{\padx}{(\targetw - \raww) * 0.5}
+  \pgfmathsetmacro{\pady}{(\targeth - \rawh) * 0.5}
+  \path ([xshift=-\padx pt, yshift=-\pady pt]current bounding box.south west)
+        ([xshift=\padx pt, yshift=\pady pt]current bounding box.north east);
 {% if bbox_log_name %}
   % --- Exact PGF coordinate extraction ---
   \path (current bounding box.south west); \pgfgetlastxy{\cminx}{\cminy}
@@ -481,8 +492,8 @@ def compile_and_rasterize_page(
     page: PageSpec,
     style: StyleConfig,
     *,
-    min_long_side: int = 1280,
-    max_long_side: int = 2300,
+    min_long_side: int = 1400,
+    max_long_side: int = 2100,
     timeout_sec: int = 35,
 ) -> RenderedPage:
     """

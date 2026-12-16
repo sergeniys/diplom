@@ -234,13 +234,13 @@ def build_demo_jobs(output_dir: str, seed: int) -> List[DocJob]:
              forced_stages=["do_while", "if_then"], max_depth=2,
              scenario_tag="clean_dowhile_10", scenario_desc="Clean digital (CM Mono), do-while T-merge return + (1/0) labels"),
         dict(split="test_clean", tier="clean", layout_mode="single", domain_key="arrays",
-             font_key="ptserif", arrow_style_key="classic", branch_labels=("Да", "Нет"), line_width_pt=0.60,
-             forced_stages=["nested_loops", "orthogonal_crossing"], max_depth=3,
-             scenario_tag="clean_nested_crossing", scenario_desc="Clean digital (PT Serif), nested loops (long return arrows) + 90-deg crossing"),
+             font_key="ptserif", arrow_style_key="classic", branch_labels=("Да", "Нет"), line_width_pt=0.70,
+             forced_stages=["nested_loops"], max_depth=3,
+             scenario_tag="clean_nested_loops", scenario_desc="Clean digital (PT Serif), nested loops (preparation + decision, long return arrows)"),
         dict(split="test_clean", tier="clean", layout_mode="single", domain_key="network",
-             font_key="cmbright", arrow_style_key="stealth", branch_labels=("Истина", "Ложь"), line_width_pt=1.20,
-             forced_stages=["if_else", "if_else", "for_prep"], max_depth=3,
-             scenario_tag="clean_deep_branching", scenario_desc="Clean digital (CM Bright), deep nested branching + multiple T-merges"),
+             font_key="cmbright", arrow_style_key="stealth", branch_labels=("Истина", "Ложь"), line_width_pt=1.15,
+             forced_stages=["orthogonal_crossing", "if_else"], max_depth=3,
+             scenario_tag="clean_crossing_branching", scenario_desc="Clean digital (CM Bright), 90-deg orthogonal crossing + nested branching + T-merges"),
 
         # 7-8: Single-page (K=1) breaks with paired connectors
         dict(split="train", tier="clean", layout_mode="onpage_connector", domain_key="arrays",
@@ -266,46 +266,47 @@ def build_demo_jobs(output_dir: str, seed: int) -> List[DocJob]:
              forced_stages=["if_else", "do_while", "seq"], max_depth=2, aug_preset="faded_gray",
              scenario_tag="mod_faded_gray", scenario_desc="Moderate scan (Tempora, faded gray ink + Letterpress + blur), (+/-) labels"),
 
-        # 12-14: Hard scans & photos
+        # 12-14: Hard scans & photos (compact A4 proportions, readable for OCR)
         dict(split="train", tier="hard", layout_mode="single", domain_key="business",
              font_key="cm_serif", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.85,
              forced_stages=["for_prep", "if_else", "do_while"], max_depth=2, aug_preset="hard_sepia_shadow",
              scenario_tag="hard_sepia_bleed", scenario_desc="Hard archival scan (brown/sepia ink + BleedThrough + ShadowCast + FoldCrease + Perspective)"),
         dict(split="test_corrupted", tier="hard", layout_mode="single", domain_key="arrays",
              font_key="ptsans", arrow_style_key="triangle", branch_labels=("Да", "Нет"), line_width_pt=1.00,
-             forced_stages=["while_loop", "orthogonal_crossing"], max_depth=2, aug_preset="hard_camera",
-             scenario_tag="hard_camera_cross", scenario_desc="Hard smartphone photo (Perspective + Affine +-7 deg + MotionBlur + ISONoise + JPEG)"),
-        dict(split="test_corrupted", tier="hard", layout_mode="single", domain_key="embedded",
-             font_key="ptsansnarrow", arrow_style_key="latex", branch_labels=("1", "0"), line_width_pt=1.25,
-             forced_stages=["for_prep", "if_else", "while_loop", "if_then"], max_depth=2, aug_preset="hard_photocopy",
-             scenario_tag="hard_photocopy_large", scenario_desc="Hard photocopy (BadPhotoCopy + InkBleed + FoldCrease + Affine +-5 deg), 20+ blocks"),
+             forced_stages=["orthogonal_crossing"], max_depth=2, aug_preset="hard_camera",
+             scenario_tag="hard_camera_cross", scenario_desc="Hard smartphone photo (Perspective + Affine +-5.5 deg + ISONoise + JPEG) + 90-deg crossing"),
+        dict(split="test_corrupted", tier="hard", layout_mode="onpage_connector", domain_key="embedded",
+             font_key="ptsansnarrow", arrow_style_key="latex", branch_labels=("1", "0"), line_width_pt=1.15,
+             aug_preset="hard_photocopy",
+             scenario_tag="hard_photocopy_large", scenario_desc="Hard photocopy (BadPhotoCopy + InkBleed + FoldCrease + Affine +-4 deg), 2-col 18+ blocks"),
 
-        # 15-18: Multi-page 2 sheets (K=2) — connectors, decision->connector, and borderless breaks
+        # 15-18: Multi-page 2 sheets (K=2) — strictly GOST 19.701-90 paired connectors!
         dict(split="train", tier="clean", layout_mode="multipage_2_connector", domain_key="math",
              font_key="ptserif", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.80,
              force_homoglyph=True, cross_script_mismatch=True,
-             scenario_tag="mp2_conn_homoglyph", scenario_desc="Multi-page K=2 (clean), paired connector with Cyrillic/Latin homoglyph mismatch"),
+             scenario_tag="mp2_conn_homoglyph", scenario_desc="Multi-page K=2 (clean), paired GOST connector with Cyrillic/Latin homoglyph mismatch"),
         dict(split="val", tier="moderate", layout_mode="multipage_2_decision_connector", domain_key="network",
              font_key="ptsans", arrow_style_key="latex", branch_labels=("Да", "Нет"), line_width_pt=0.90,
              force_homoglyph=True, cross_script_mismatch=True, aug_preset="scan_yellow",
              scenario_tag="mp2_dec_conn_label", scenario_desc="Multi-page K=2 (moderate), decision->connector preserving edge_label + homoglyph"),
-        dict(split="test_clean", tier="clean", layout_mode="multipage_2_borderless", domain_key="arrays",
+        dict(split="test_clean", tier="clean", layout_mode="multipage_2_connector", domain_key="arrays",
              font_key="tempora", arrow_style_key="triangle", branch_labels=("+", "-"), line_width_pt=0.95,
-             scenario_tag="mp2_borderless_clean", scenario_desc="Multi-page K=2 (clean), border-to-border break WITHOUT connectors"),
-        dict(split="test_corrupted", tier="hard", layout_mode="multipage_2_borderless", domain_key="embedded",
-             font_key="cm_serif", arrow_style_key="stealth_open", branch_labels=("Да", "Нет"), line_width_pt=1.10,
-             aug_preset="hard_sepia_shadow",
-             scenario_tag="mp2_borderless_hard", scenario_desc="Multi-page K=2 (hard scan + perspective), border-to-border break WITHOUT connectors"),
+             force_homoglyph=False,
+             scenario_tag="mp2_gost_conn_clean", scenario_desc="Multi-page K=2 (clean), strict GOST paired connector + (+/-) branch labels"),
+        dict(split="test_corrupted", tier="hard", layout_mode="multipage_2_decision_connector", domain_key="embedded",
+             font_key="cm_serif", arrow_style_key="stealth_open", branch_labels=("Да", "Нет"), line_width_pt=1.05,
+             force_homoglyph=True, cross_script_mismatch=True, aug_preset="hard_sepia_shadow",
+             scenario_tag="mp2_dec_conn_hard", scenario_desc="Multi-page K=2 (hard scan + perspective), decision->connector with homoglyph"),
 
-        # 19-20: Multi-page 3 sheets (K=3) — dual-branch connectors & mixed connector + borderless
+        # 19-20: Multi-page 3 sheets (K=3) — strictly GOST 19.701-90 paired connectors!
         dict(split="train", tier="moderate", layout_mode="multipage_3_connector", domain_key="business",
              font_key="ptmono", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.85,
              force_homoglyph=True, cross_script_mismatch=True, aug_preset="photo_moderate",
-             scenario_tag="mp3_dual_conn", scenario_desc="Multi-page K=3 (moderate photo), dual-branch decision->2 connectors + homoglyphs"),
-        dict(split="test_corrupted", tier="hard", layout_mode="multipage_3_mixed", domain_key="network",
+             scenario_tag="mp3_dual_conn", scenario_desc="Multi-page K=3 (moderate photo), dual-branch decision->2 GOST connectors + homoglyphs"),
+        dict(split="test_corrupted", tier="hard", layout_mode="multipage_3_chained_connector", domain_key="network",
              font_key="cmbright", arrow_style_key="classic", branch_labels=("+", "-"), line_width_pt=1.05,
              force_homoglyph=True, cross_script_mismatch=True, aug_preset="hard_camera",
-             scenario_tag="mp3_mixed_breaks", scenario_desc="Multi-page K=3 (hard photo), p1->p2 decision->connector (+ homoglyph), p2->p3 borderless"),
+             scenario_tag="mp3_chained_conn_hard", scenario_desc="Multi-page K=3 (hard photo), chained GOST connectors (p1->p2 decision->conn, p2->p3 conn)"),
     ]
 
     jobs: List[DocJob] = []
@@ -383,14 +384,13 @@ def build_full_jobs(
         tiers[idx] = "hard"
 
     layout_modes = [
-        ("single", 0.50),
-        ("onpage_connector", 0.08),
-        ("onpage_decision_connector", 0.05),
-        ("multipage_2_connector", 0.12),
-        ("multipage_2_decision_connector", 0.08),
-        ("multipage_2_borderless", 0.07),
-        ("multipage_3_connector", 0.05),
-        ("multipage_3_mixed", 0.05),
+        ("single", 0.48),
+        ("onpage_connector", 0.10),
+        ("onpage_decision_connector", 0.06),
+        ("multipage_2_connector", 0.14),
+        ("multipage_2_decision_connector", 0.10),
+        ("multipage_3_connector", 0.06),
+        ("multipage_3_chained_connector", 0.06),
     ]
     lm_keys = [k for k, _ in layout_modes]
     lm_weights = [w for _, w in layout_modes]
@@ -418,8 +418,8 @@ def build_full_jobs(
                 output_dir=output_dir,
                 save_debug_vis=(i in vis_indices),
                 forced_stages=forced_stages,
-                num_stages=rng.randint(2, 4),
-                max_depth=rng.choices([2, 3], weights=[0.7, 0.3], k=1)[0],
+                num_stages=rng.randint(1, 2),
+                max_depth=rng.choices([2, 3], weights=[0.75, 0.25], k=1)[0],
                 force_homoglyph=(rng.random() < 0.55),
                 cross_script_mismatch=(rng.random() < 0.40),
                 scenario_tag=f"{lmode}_{tiers[i]}",

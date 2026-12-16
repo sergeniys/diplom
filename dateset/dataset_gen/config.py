@@ -76,9 +76,8 @@ FONT_PROFILES: Dict[str, Dict[str, str]] = {
 }
 
 FONT_SIZES: Tuple[Tuple[str, float], ...] = (
-    (r"\footnotesize", 0.92),
     (r"\small", 1.00),
-    (r"\normalsize", 1.12),
+    (r"\normalsize", 1.10),
 )
 
 ARROW_STYLES: Dict[str, str] = {
@@ -185,10 +184,10 @@ def sample_style(
 
     diamond_aspect = round(rng.uniform(2.05, 2.45), 2)
     trap_angle = rng.randint(68, 76)
-    dy_cm = round(rng.uniform(2.8, 3.25) * h_scale, 2)
-    dx_gap_cm = round(rng.uniform(1.45, 1.85) * w_scale, 2)
-    fill_color = "white" if rng.random() < 0.85 else rng.choice(["black!2", "black!3"])
-    chosen_dpi = dpi if dpi is not None else rng.randint(200, 250)
+    dy_cm = round(rng.uniform(2.45, 2.78) * h_scale, 2)
+    dx_gap_cm = round(rng.uniform(1.35, 1.70) * w_scale, 2)
+    fill_color = "white" if rng.random() < 0.88 else rng.choice(["black!2", "black!3"])
+    chosen_dpi = dpi if dpi is not None else rng.randint(200, 240)
 
     return StyleConfig(
         font_key=fkey,

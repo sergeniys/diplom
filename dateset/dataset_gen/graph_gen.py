@@ -260,33 +260,52 @@ class PageBuilder:
                     return abs(edge.dx) + 2.0
                 return abs(sx - target_node.x)
 
-            east_edges.sort(key=channel_dist)
-            west_edges.sort(key=channel_dist)
+            def order_non_crossing(edges_one_side: List[EdgeSpec]) -> List[EdgeSpec]:
+                """
+                Guarantees ZERO crossings right before target.north when merging lines from the same side:
+                  - Top-down lines (src.y > tgt.y, e.g. If-Else / bypass) ALWAYS merge HIGHER than
+                    bottom-up lines (src.y <= tgt.y, e.g. Do-While loop returns).
+                  - Within top-down: inner (smaller X) gets HIGHER dy, outer gets LOWER dy.
+                  - Within bottom-up: outer (larger X) gets HIGHER dy, inner gets LOWER dy.
+                """
+                from_above: List[EdgeSpec] = []
+                from_below: List[EdgeSpec] = []
+                for e in edges_one_side:
+                    src = node_map.get(e.source) if e.source else None
+                    if src is not None and src.y <= target_node.y + 0.05:
+                        from_below.append(e)
+                    else:
+                        from_above.append(e)
+                from_above.sort(key=channel_dist)               # inner -> highest dy
+                from_below.sort(key=channel_dist, reverse=True) # outer -> higher than inner, both below from_above
+                return from_above + from_below
+
+            east_edges = order_non_crossing(east_edges)
+            west_edges = order_non_crossing(west_edges)
 
             if straight_stems:
                 # A true vertical stem already exists -> ALL side edges T-merge cleanly onto the stem!
                 k_e = len(east_edges)
-                step_e = min(0.32, (max_stem_dy - 0.35) / max(1, k_e))
+                step_e = min(0.30, (max_stem_dy - 0.30) / max(1, k_e))
                 for idx, edge in enumerate(east_edges):
-                    edge.dy = round(0.38 + step_e * (k_e - 1 - idx), 3)
+                    edge.dy = round(0.32 + step_e * (k_e - 1 - idx), 3)
                     edge.is_t_merge = True
 
                 k_w = len(west_edges)
-                step_w = min(0.32, (max_stem_dy - 0.42) / max(1, k_w))
+                step_w = min(0.30, (max_stem_dy - 0.36) / max(1, k_w))
                 for idx, edge in enumerate(west_edges):
                     # Stagger slightly from east edges so east & west arrowheads don't meet head-on
-                    edge.dy = round(0.46 + step_w * (k_w - 1 - idx), 3)
+                    edge.dy = round(0.40 + step_w * (k_w - 1 - idx), 3)
                     edge.is_t_merge = True
             else:
                 # No straight vertical stem above target (e.g., after a While/For loop whose exit comes from side).
                 # Highest-dy side edge goes all the way into target.north (creating the vertical drop stem);
                 # remaining side edges T-merge onto that drop stem below it!
-                all_side = east_edges + west_edges
-                all_side.sort(key=channel_dist)
+                all_side = order_non_crossing(east_edges + west_edges)
                 total = len(all_side)
                 step = min(0.30, 0.85 / max(1, total))
                 for idx, edge in enumerate(all_side):
-                    edge.dy = round(0.40 + step * (total - 1 - idx), 3)
+                    edge.dy = round(0.36 + step * (total - 1 - idx), 3)
                     # The topmost edge (idx == 0) creates the vertical stem to target.north;
                     # all lower edges T-merge onto it!
                     edge.is_t_merge = (idx > 0)
@@ -1167,26 +1186,18 @@ class ProceduralAlgorithmGenerator:
                     cross_script_mismatch=cross_script_mismatch,
                     scenario_tag=scenario_tag,
                 )
-            elif layout_mode == "multipage_2_borderless":
-                doc = self._build_multipage_2(
-                    doc_id, dkey, domain, style, node_ctr, edge_ctr, used_canon,
-                    break_style="borderless",
-                    force_homoglyph=False,
-                    cross_script_mismatch=False,
-                    scenario_tag=scenario_tag,
-                )
             elif layout_mode == "multipage_3_connector":
                 doc = self._build_multipage_3(
                     doc_id, dkey, domain, style, node_ctr, edge_ctr, used_canon,
-                    mixed_borderless=False,
+                    dual_branch=True,
                     force_homoglyph=force_homoglyph,
                     cross_script_mismatch=cross_script_mismatch,
                     scenario_tag=scenario_tag,
                 )
-            elif layout_mode == "multipage_3_mixed":
+            elif layout_mode == "multipage_3_chained_connector":
                 doc = self._build_multipage_3(
                     doc_id, dkey, domain, style, node_ctr, edge_ctr, used_canon,
-                    mixed_borderless=True,
+                    dual_branch=False,
                     force_homoglyph=force_homoglyph,
                     cross_script_mismatch=cross_script_mismatch,
                     scenario_tag=scenario_tag,
@@ -1228,12 +1239,13 @@ class ProceduralAlgorithmGenerator:
 
         stages: List[Construct] = []
         side = self.rng.choice(["east", "west"])
+        # Compact 1-2 stages on single-page so page naturally fits A4 proportions (no 1:3.8 noodles!)
         if forced_stages:
             for fk in forced_stages:
                 stages.append(self._build_stage(domain, depth=1, max_depth=max_depth, preferred_side=side, force_kind=fk))
                 side = "west" if side == "east" else "east"
         else:
-            cnt = num_stages if num_stages is not None else self.rng.randint(2, 4)
+            cnt = num_stages if num_stages is not None else self.rng.randint(1, 2)
             for _ in range(cnt):
                 stages.append(self._build_stage(domain, depth=1, max_depth=max_depth, preferred_side=side))
                 side = "west" if side == "east" else "east"
@@ -1527,24 +1539,22 @@ class ProceduralAlgorithmGenerator:
         node_ctr: List[int],
         edge_ctr: List[int],
         used_canon: Set[str],
-        mixed_borderless: bool,
+        dual_branch: bool,
         force_homoglyph: bool,
         cross_script_mismatch: bool,
         scenario_tag: str,
     ) -> DocumentSpec:
         """
-        3-page flowchart:
-          - If mixed_borderless=False: p1->p2 uses dual-branch decision->connector (2 connector pairs!),
-            p2 merges both branches and exits via connector to p3!
-          - If mixed_borderless=True: p1->p2 uses decision->connector (with edge_label & homoglyph),
-            p2->p3 uses border-to-border break WITHOUT connectors!
+        3-page GOST 19.701-90 flowchart strictly using paired connectors on every page break:
+          - If dual_branch=True: p1->p2 uses dual-branch decision->2 connectors, p2 merges and exits via connector to p3.
+          - If dual_branch=False: p1->p2 uses decision->connector (with edge_label & homoglyph),
+            p2->p3 uses standard paired connector (with homoglyph).
         """
         dy = style.dy_cm
         b1 = PageBuilder(1, style, node_ctr, edge_ctr)
         b2 = PageBuilder(2, style, node_ctr, edge_ctr)
         b3 = PageBuilder(3, style, node_ctr, edge_ctr)
         connector_pairs: List[ConnectorPairSpec] = []
-        borderless_breaks: List[BorderlessBreakSpec] = []
         break_types: List[str] = []
 
         # --- Page 1 ---
@@ -1566,7 +1576,7 @@ class ProceduralAlgorithmGenerator:
         ext1_id = b1.add_node("connector", ext1_lbl, 0.0, dec_y - dy, role="ext_connector", connector_pair_id="cp_1")
         b1.add_edge(dec_id, ext1_id, label=style.true_label, routing="straight")
 
-        if not mixed_borderless:
+        if dual_branch:
             # Dual-branch decision -> 2 connectors to page 2!
             ext2_lbl, int2_lbl = sample_connector_pair_ids(
                 self.rng, used_canon, force_homoglyph=force_homoglyph, cross_script_mismatch=cross_script_mismatch
@@ -1617,7 +1627,7 @@ class ProceduralAlgorithmGenerator:
             ])
             break_types = ["inter_page_decision_connector", "inter_page_connector"]
         else:
-            # Mixed 3-page: p1->p2 via decision->connector, p2->p3 via borderless break
+            # Chained 3-page GOST: p1->p2 via decision->connector, p2->p3 via paired connector
             side_x = round(4.8 * style.width_scale, 2)
             alt_out = b1.add_node("data", self.rng.choice(domain["outputs"]), side_x, dec_y - dy)
             alt_end = b1.add_node("terminator", self.rng.choice(END_TEXTS), side_x, dec_y - 2 * dy)
@@ -1625,36 +1635,38 @@ class ProceduralAlgorithmGenerator:
             b1.add_edge(alt_out, alt_end, routing="straight")
             b1.finalize_merges_and_stems()
 
-            # Page 2: starts from int1, ends with borderless page_exit arrow
+            # Page 2: starts from int1, ends in external connector cp_2
             int1_id = b2.add_node("connector", int1_lbl, 0.0, 0.0, role="int_connector", connector_pair_id="cp_1")
             p2_seq = SequenceBlock([
                 self._build_stage(domain, depth=1, max_depth=2, preferred_side="west", force_kind="do_while"),
                 SimpleBlock("process", self.rng.choice(domain["processes"])),
             ])
             b2.add_edge(int1_id, p2_seq.get_entry_node_id(b2), routing="straight")
-            p2_seq.emit(0.0, -dy, PAGE_EXIT_SENTINEL, b2)
+            ext2_lbl, int2_lbl = sample_connector_pair_ids(
+                self.rng, used_canon, force_homoglyph=force_homoglyph, cross_script_mismatch=cross_script_mismatch
+            )
+            ext2_id = b2.reserve_node_id()
+            _, ext2_y = p2_seq.emit(0.0, -dy, ext2_id, b2)
+            b2.add_node_with_id(ext2_id, "connector", ext2_lbl, 0.0, ext2_y, role="ext_connector", connector_pair_id="cp_2")
             b2.finalize_merges_and_stems()
-            exit_edge = [e for e in b2.edges if e.boundary == "page_exit"][0]
 
-            # Page 3: starts with borderless page_entry arrow -> finishes algorithm
+            # Page 3: starts from internal connector cp_2 -> finishes algorithm
+            int2_id = b3.add_node("connector", int2_lbl, 0.0, 0.0, role="int_connector", connector_pair_id="cp_2")
             p3_seq = SequenceBlock(
                 [self._build_stage(domain, depth=1, max_depth=2, preferred_side="east", force_kind="if_then")]
                 + self._make_epilogue(domain)
             )
-            p3_entry = p3_seq.get_entry_node_id(b3)
-            entry_edge = b3.add_edge(None, p3_entry, routing="straight", boundary="page_entry")
+            b3.add_edge(int2_id, p3_seq.get_entry_node_id(b3), routing="straight")
             end_id = b3.reserve_node_id()
-            _, end_y = p3_seq.emit(0.0, 0.0, end_id, b3)
+            _, end_y = p3_seq.emit(0.0, -dy, end_id, b3)
             b3.add_node_with_id(end_id, "terminator", self.rng.choice(END_TEXTS), 0.0, end_y)
             b3.finalize_merges_and_stems()
 
-            connector_pairs.append(
-                ConnectorPairSpec("cp_1", ext1_id, 1, ext1_lbl, int1_id, 2, int1_lbl, normalize_homoglyphs(ext1_lbl), True, ext1_lbl != int1_lbl)
-            )
-            borderless_breaks.append(
-                BorderlessBreakSpec(2, exit_edge.id, exit_edge.source or "", 3, entry_edge.id, p3_entry)
-            )
-            break_types = ["inter_page_decision_connector", "inter_page_borderless"]
+            connector_pairs.extend([
+                ConnectorPairSpec("cp_1", ext1_id, 1, ext1_lbl, int1_id, 2, int1_lbl, normalize_homoglyphs(ext1_lbl), True, ext1_lbl != int1_lbl),
+                ConnectorPairSpec("cp_2", ext2_id, 2, ext2_lbl, int2_id, 3, int2_lbl, normalize_homoglyphs(ext2_lbl), True, ext2_lbl != int2_lbl),
+            ])
+            break_types = ["inter_page_decision_connector", "inter_page_connector"]
 
         return DocumentSpec(
             doc_id=doc_id,
@@ -1666,7 +1678,7 @@ class ProceduralAlgorithmGenerator:
                 PageSpec(3, b3.nodes, b3.edges),
             ],
             connector_pairs=connector_pairs,
-            borderless_breaks=borderless_breaks,
+            borderless_breaks=[],
             break_types=break_types,
             scenario_tag=scenario_tag,
         )

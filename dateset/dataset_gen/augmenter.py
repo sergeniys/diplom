@@ -50,13 +50,13 @@ def _apply_photometric_ink_fade(img_bgr: np.ndarray, rng: random.Random, tone: s
 
     if tone == "sepia":
         # BGR warm archival dark brown (stays crisp and readable for OCR)
-        target_bgr = np.array([rng.uniform(36, 62), rng.uniform(52, 82), rng.uniform(78, 118)], dtype=np.float32) / 255.0
+        target_bgr = np.array([rng.uniform(32, 54), rng.uniform(46, 72), rng.uniform(70, 102)], dtype=np.float32) / 255.0
     else:
         # Faded charcoal/slate gray
-        val = rng.uniform(55, 108) / 255.0
+        val = rng.uniform(48, 92) / 255.0
         target_bgr = np.array([val, val, val], dtype=np.float32)
 
-    strength = rng.uniform(0.38, 0.65)
+    strength = rng.uniform(0.30, 0.52)
     faded = img_f * (1.0 - ink_mask * strength) + target_bgr * (ink_mask * strength)
     return np.clip(faded * 255.0, 0, 255).astype(np.uint8)
 
@@ -134,29 +134,29 @@ def _run_stage1_augraphy(
         return cur, effects
 
     if preset == "hard_sepia_shadow":
-        _safe_apply("InkColorSwap", ag.InkColorSwap(ink_swap_color=(36, 52, 82), ink_swap_sequence_number_range=(3, 6), p=1.0))
+        _safe_apply("InkColorSwap", ag.InkColorSwap(ink_swap_color=(32, 46, 72), ink_swap_sequence_number_range=(2, 4), p=1.0))
         cur = _apply_photometric_ink_fade(cur, rng, tone="sepia")
         effects.append("ink:ArchivalSepia")
-        _safe_apply("ColorPaper", ag.ColorPaper(hue_range=(22, 34), saturation_range=(22, 38), p=1.0))
-        _safe_apply("BrightnessTexturize", ag.BrightnessTexturize(texturize_range=(0.88, 0.98), deviation=0.05, p=1.0))
-        _safe_apply("BleedThrough", ag.BleedThrough(intensity_range=(0.08, 0.16), color_range=(50, 140), ksize=(15, 15), sigmaX=1, alpha=0.12, offsets=(18, 18), p=1.0))
-        _safe_apply("ShadowCast", ag.ShadowCast(shadow_opacity_range=(0.16, 0.30), shadow_blur_kernel_range=(101, 201), p=1.0))
+        _safe_apply("ColorPaper", ag.ColorPaper(hue_range=(22, 34), saturation_range=(18, 32), p=1.0))
+        _safe_apply("BrightnessTexturize", ag.BrightnessTexturize(texturize_range=(0.91, 0.99), deviation=0.04, p=1.0))
+        _safe_apply("BleedThrough", ag.BleedThrough(intensity_range=(0.06, 0.12), color_range=(70, 150), ksize=(15, 15), sigmaX=1, alpha=0.09, offsets=(18, 18), p=1.0))
+        _safe_apply("ShadowCast", ag.ShadowCast(shadow_opacity_range=(0.12, 0.22), shadow_blur_kernel_range=(101, 201), p=1.0))
         cur = _apply_nonwarping_fold_crease(cur, rng)
         effects.append("post:FoldCreaseShadow")
         return cur, effects
 
     if preset == "hard_photocopy":
-        _safe_apply("InkBleed", ag.InkBleed(intensity_range=(0.25, 0.45), kernel_size=(3, 3), severity=(0.2, 0.35), p=1.0))
-        _safe_apply("ColorPaper", ag.ColorPaper(hue_range=(28, 44), saturation_range=(10, 24), p=1.0))
-        _safe_apply("BadPhotoCopy", ag.BadPhotoCopy(noise_iteration=(1, 1), noise_size=(1, 2), noise_value=(45, 115), noise_sparsity=(0.2, 0.5), noise_concentration=(0.1, 0.35), blur_noise=1, p=1.0))
+        _safe_apply("InkBleed", ag.InkBleed(intensity_range=(0.12, 0.24), kernel_size=(3, 3), severity=(0.12, 0.22), p=1.0))
+        _safe_apply("ColorPaper", ag.ColorPaper(hue_range=(28, 44), saturation_range=(8, 20), p=1.0))
+        _safe_apply("BadPhotoCopy", ag.BadPhotoCopy(noise_iteration=(1, 1), noise_size=(1, 2), noise_value=(65, 130), noise_sparsity=(0.2, 0.45), noise_concentration=(0.08, 0.24), blur_noise=1, p=1.0))
         cur = _apply_nonwarping_fold_crease(cur, rng)
         effects.append("post:FoldCreaseShadow")
-        _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=12, p=1.0))
+        _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=8, p=1.0))
         return cur, effects
 
     if preset == "lighting_only":
-        _safe_apply("LightingGradient", ag.LightingGradient(max_brightness=255, min_brightness=175, mode="gaussian", p=1.0))
-        _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=7, p=1.0))
+        _safe_apply("LightingGradient", ag.LightingGradient(max_brightness=255, min_brightness=195, mode="gaussian", p=1.0))
+        _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=6, p=1.0))
         return cur, effects
 
     # General randomized Stage 1 selection
@@ -202,22 +202,22 @@ def _run_stage1_augraphy(
         elif rng.random() < 0.50:
             _safe_apply("NoiseTexturize", ag.NoiseTexturize(sigma_range=(3, 8), turbulence_range=(2, 5), p=1.0))
 
-        # Post phase (pick 2-3 effects)
+        # Post phase (pick 2 effects, keeping text legible for OCR)
         post_pool = ["lighting", "shadow", "photocopy", "bleed", "fold_shadow", "subtle_noise"]
-        for item in rng.sample(post_pool, k=rng.randint(2, 3)):
+        for item in rng.sample(post_pool, k=2):
             if item == "lighting":
-                _safe_apply("LightingGradient", ag.LightingGradient(max_brightness=255, min_brightness=155, mode="gaussian", p=1.0))
+                _safe_apply("LightingGradient", ag.LightingGradient(max_brightness=255, min_brightness=190, mode="gaussian", p=1.0))
             elif item == "shadow":
-                _safe_apply("ShadowCast", ag.ShadowCast(shadow_opacity_range=(0.20, 0.42), shadow_blur_kernel_range=(101, 221), p=1.0))
+                _safe_apply("ShadowCast", ag.ShadowCast(shadow_opacity_range=(0.11, 0.22), shadow_blur_kernel_range=(101, 201), p=1.0))
             elif item == "photocopy":
-                _safe_apply("BadPhotoCopy", ag.BadPhotoCopy(noise_iteration=(1, 1), noise_size=(1, 2), noise_value=(45, 120), noise_sparsity=(0.2, 0.5), noise_concentration=(0.1, 0.35), blur_noise=1, p=1.0))
+                _safe_apply("BadPhotoCopy", ag.BadPhotoCopy(noise_iteration=(1, 1), noise_size=(1, 2), noise_value=(65, 130), noise_sparsity=(0.2, 0.45), noise_concentration=(0.08, 0.25), blur_noise=1, p=1.0))
             elif item == "bleed":
-                _safe_apply("BleedThrough", ag.BleedThrough(intensity_range=(0.12, 0.26), color_range=(40, 150), ksize=(15, 15), sigmaX=1, alpha=0.18, offsets=(18, 18), p=1.0))
+                _safe_apply("BleedThrough", ag.BleedThrough(intensity_range=(0.06, 0.13), color_range=(70, 155), ksize=(15, 15), sigmaX=1, alpha=0.10, offsets=(16, 16), p=1.0))
             elif item == "fold_shadow":
                 cur = _apply_nonwarping_fold_crease(cur, rng)
                 effects.append("post:FoldCreaseShadow")
             elif item == "subtle_noise":
-                _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=12, p=1.0))
+                _safe_apply("SubtleNoise", ag.SubtleNoise(subtle_range=8, p=1.0))
 
     return cur, effects
 
@@ -391,23 +391,22 @@ def _build_stage2_pipeline(
         transforms.append(A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.3, 0.7), p=1.0))
         names.extend(["albu:Affine(+-2deg)", "albu:GaussianBlur"])
     elif preset == "hard_sepia_shadow":
-        transforms.append(A.Perspective(scale=(0.03, 0.055), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-        transforms.append(A.Affine(rotate=(-5.5, 5.5), shear=(-2.0, 2.0), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-        transforms.append(A.GaussNoise(std_range=(0.018, 0.038), p=1.0))
-        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(45, 70), p=1.0))
-        names.extend(["albu:Perspective", "albu:Affine(+-5.5deg)", "albu:GaussNoise", "albu:JPEG"])
+        transforms.append(A.Perspective(scale=(0.02, 0.042), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+        transforms.append(A.Affine(rotate=(-4.5, 4.5), shear=(-1.5, 1.5), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+        transforms.append(A.GaussNoise(std_range=(0.010, 0.022), p=1.0))
+        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(65, 82), p=1.0))
+        names.extend(["albu:Perspective", "albu:Affine(+-4.5deg)", "albu:GaussNoise", "albu:JPEG"])
     elif preset == "hard_camera":
-        transforms.append(A.Perspective(scale=(0.04, 0.065), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-        transforms.append(A.Affine(rotate=(-7.0, 7.0), shear=(-2.5, 2.5), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-        transforms.append(A.MotionBlur(blur_limit=(3, 5), p=1.0))
-        transforms.append(A.ISONoise(color_shift=(0.015, 0.04), intensity=(0.12, 0.28), p=1.0))
-        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(42, 68), p=1.0))
-        names.extend(["albu:Perspective", "albu:Affine(+-7deg)", "albu:MotionBlur", "albu:ISONoise", "albu:JPEG"])
+        transforms.append(A.Perspective(scale=(0.025, 0.045), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+        transforms.append(A.Affine(rotate=(-5.5, 5.5), shear=(-1.8, 1.8), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+        transforms.append(A.ISONoise(color_shift=(0.01, 0.025), intensity=(0.06, 0.16), p=1.0))
+        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(62, 80), p=1.0))
+        names.extend(["albu:Perspective", "albu:Affine(+-5.5deg)", "albu:ISONoise", "albu:JPEG"])
     elif preset == "hard_photocopy":
-        transforms.append(A.Affine(rotate=(-5.0, 5.0), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-        transforms.append(A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.4, 0.9), p=1.0))
-        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(48, 72), p=1.0))
-        names.extend(["albu:Affine(+-5deg)", "albu:GaussianBlur", "albu:JPEG"])
+        transforms.append(A.Affine(rotate=(-4.0, 4.0), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+        transforms.append(A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.25, 0.50), p=1.0))
+        transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(68, 84), p=1.0))
+        names.extend(["albu:Affine(+-4deg)", "albu:GaussianBlur", "albu:JPEG"])
     elif tier == "moderate":
         if rng.random() < 0.55:
             transforms.append(A.Affine(rotate=(-4.0, 4.0), shear=(-1.5, 1.5), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
@@ -429,28 +428,24 @@ def _build_stage2_pipeline(
             transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(65, 90), p=1.0))
             names.append("albu:JPEG")
     elif tier == "hard":
-        if rng.random() < 0.80:
-            transforms.append(A.Perspective(scale=(0.03, 0.065), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-            names.append("albu:Perspective")
-        if rng.random() < 0.85:
-            transforms.append(A.Affine(rotate=(-7.5, 7.5), shear=(-2.5, 2.5), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
-            names.append("albu:Affine")
         if rng.random() < 0.75:
+            transforms.append(A.Perspective(scale=(0.02, 0.045), keep_size=False, fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+            names.append("albu:Perspective")
+        if rng.random() < 0.80:
+            transforms.append(A.Affine(rotate=(-5.5, 5.5), shear=(-1.8, 1.8), fit_output=True, border_mode=cv2.BORDER_CONSTANT, fill=border_rgb, p=1.0))
+            names.append("albu:Affine")
+        if rng.random() < 0.70:
             if rng.random() < 0.5:
-                transforms.append(A.GaussNoise(std_range=(0.015, 0.042), p=1.0))
+                transforms.append(A.GaussNoise(std_range=(0.008, 0.022), p=1.0))
                 names.append("albu:GaussNoise")
             else:
-                transforms.append(A.ISONoise(color_shift=(0.015, 0.045), intensity=(0.10, 0.28), p=1.0))
+                transforms.append(A.ISONoise(color_shift=(0.01, 0.025), intensity=(0.05, 0.16), p=1.0))
                 names.append("albu:ISONoise")
-        if rng.random() < 0.60:
-            if rng.random() < 0.55:
-                transforms.append(A.GaussianBlur(blur_limit=(3, 5), sigma_limit=(0.4, 1.1), p=1.0))
-                names.append("albu:GaussianBlur")
-            else:
-                transforms.append(A.MotionBlur(blur_limit=(3, 5), p=1.0))
-                names.append("albu:MotionBlur")
-        if rng.random() < 0.85:
-            transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(40, 72), p=1.0))
+        if rng.random() < 0.35:
+            transforms.append(A.GaussianBlur(blur_limit=(3, 3), sigma_limit=(0.25, 0.55), p=1.0))
+            names.append("albu:GaussianBlur")
+        if rng.random() < 0.80:
+            transforms.append(A.ImageCompression(compression_type="jpeg", quality_range=(62, 82), p=1.0))
             names.append("albu:JPEG")
 
     compose = A.Compose(
