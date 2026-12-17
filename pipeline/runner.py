@@ -17,6 +17,34 @@ from .schema import PageGraph, PipelineOutput, TimingStats
 from .tikz_generator import generate_paginated_tikz, generate_stitched_tikz
 
 
+def load_page_images(paths: Sequence[Union[str, Path]], pdf_dpi: int = 220) -> List[np.ndarray]:
+    """
+    Loads one or more raster images (PNG/JPG/BMP/TIFF/WEBP, Unicode-path safe on Windows)
+    or multi-page PDF files (rasterized via PyMuPDF) into an ordered list of BGR images.
+    """
+    imgs: List[np.ndarray] = []
+    for raw_p in paths:
+        p = Path(raw_p)
+        if not p.exists():
+            raise FileNotFoundError(f"File not found: {p}")
+        if p.suffix.lower() == ".pdf":
+            import pymupdf
+
+            doc = pymupdf.open(str(p))
+            for page in doc:
+                pix = page.get_pixmap(dpi=pdf_dpi, alpha=False)
+                arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+                imgs.append(cv2.cvtColor(arr, cv2.COLOR_RGB2BGR))
+            doc.close()
+        else:
+            buf = np.fromfile(str(p), dtype=np.uint8)
+            arr = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+            if arr is None:
+                raise ValueError(f"Could not decode image: {p}")
+            imgs.append(arr)
+    return imgs
+
+
 class FlowchartPipeline:
     """
     Complete modular CPU pipeline per main.tex:
@@ -134,11 +162,6 @@ class FlowchartPipeline:
         image_paths: Sequence[Union[str, Path]],
         doc_id: Optional[str] = None,
     ) -> PipelineOutput:
-        imgs: List[np.ndarray] = []
-        for p in image_paths:
-            arr = cv2.imread(str(p))
-            if arr is None:
-                raise FileNotFoundError(f"Could not read image: {p}")
-            imgs.append(arr)
+        imgs = load_page_images(image_paths)
         resolved_id = doc_id or Path(image_paths[0]).stem
         return self.process_images(imgs, doc_id=resolved_id)

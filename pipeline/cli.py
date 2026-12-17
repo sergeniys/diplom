@@ -6,9 +6,45 @@ import argparse
 import json
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from .evaluator import evaluate_dataset
-from .runner import FlowchartPipeline
+from .runner import FlowchartPipeline, load_page_images
 from .tikz_generator import compile_tikz_pdflatex
+
+
+def _save_debug_overlays(pipe: FlowchartPipeline, imgs: list[np.ndarray], out_dir: Path, stem: str) -> None:
+    palette = {
+        0: (0, 140, 255),
+        1: (220, 80, 0),
+        2: (0, 180, 0),
+        3: (180, 0, 180),
+        4: (0, 180, 180),
+        5: (120, 60, 200),
+        6: (255, 0, 128),
+        7: (255, 60, 60),
+        8: (40, 160, 255),
+    }
+    for idx, img in enumerate(imgs, start=1):
+        dets = pipe.detector.predict(img, conf_thr=pipe.conf_thr, oks_thr_arrows=0.55, use_oks_nms=True)
+        vis = img.copy()
+        for d in dets:
+            x1, y1, x2, y2 = map(int, d.bbox_xyxy)
+            col = palette.get(d.class_id, (0, 0, 0))
+            cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2 if d.class_id != 7 else 1)
+            if d.class_id == 7 and d.tail is not None and d.head is not None:
+                tx, ty = int(d.tail[0]), int(d.tail[1])
+                hx, hy = int(d.head[0]), int(d.head[1])
+                cv2.circle(vis, (tx, ty), 7, (0, 200, 0), -1)
+                cv2.circle(vis, (hx, hy), 7, (0, 0, 230), -1)
+                cv2.arrowedLine(vis, (tx, ty), (hx, hy), (255, 0, 200), 2, tipLength=0.06)
+            else:
+                cv2.putText(vis, f"{d.class_name}:{d.conf:.2f}", (x1, max(18, y1 - 4)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
+        ok, buf = cv2.imencode(".png", vis)
+        if ok:
+            (out_dir / f"{stem}_p{idx}_debug.png").write_bytes(buf.tobytes())
 
 
 def cmd_run(args: argparse.Namespace) -> None:
@@ -19,7 +55,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         ocr_lang=args.ocr_lang,
         ocr_threads=args.threads,
     )
-    out = pipe.process_paths(args.images, doc_id=args.doc_id)
+    imgs = load_page_images(args.images)
+    doc_id = args.doc_id or Path(args.images[0]).stem
+    out = pipe.process_images(imgs, doc_id=doc_id)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -31,6 +69,9 @@ def cmd_run(args: argparse.Namespace) -> None:
     )
     (out_dir / f"{stem}_stitched.tex").write_text(out.tex_stitched, encoding="utf-8")
     (out_dir / f"{stem}_paginated.tex").write_text(out.tex_paginated, encoding="utf-8")
+
+    if args.save_debug:
+        _save_debug_overlays(pipe, imgs, out_dir, stem)
 
     compile_info = {}
     if args.compile_pdf:
@@ -93,6 +134,7 @@ def main() -> None:
     p_run.add_argument("--doc-id", type=str, default=None)
     p_run.add_argument("--out-dir", type=str, default="pipeline_out")
     p_run.add_argument("--compile-pdf", action="store_true")
+    p_run.add_argument("--save-debug", action="store_true", help="Save detection & arrow keypoint overlay PNG(s)")
     p_run.set_defaults(func=cmd_run)
 
     p_eval = sub.add_parser("eval", help="Evaluate full end-to-end metrics on a dataset")
