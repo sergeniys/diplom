@@ -12,7 +12,7 @@ import augraphy as ag
 import cv2
 import numpy as np
 
-from .config import ARROW_CLASS_ID, KEYPOINT_CLASS_IDS
+from .config import ARROW_CLASS_ID, GOST_NODE_CLASSES, KEYPOINT_CLASS_IDS
 from .tikz_renderer import DetectedObject, RenderedPage
 
 
@@ -357,7 +357,7 @@ def _unpack_keypoints_to_objects(
                 ref_id=orig.ref_id,
             )
             new_objs.append(obj_new)
-            if orig.class_id <= 6:
+            if orig.class_name in GOST_NODE_CLASSES:
                 node_bboxes[orig.ref_id] = [xc, yc, bw, bh]
 
     return True, new_objs, node_bboxes, edge_segments

@@ -86,110 +86,216 @@ def _node_half_sizes_cm(vtype: str) -> Tuple[float, float]:
     return (2.15, 0.62)
 
 
+def _is_horizontal_lr_layout(
+    nodes: Sequence[_NodeLayout],
+    edges: Sequence[EdgeRecord],
+) -> bool:
+    """Detects GOST п. 4.2.1 horizontal Left-to-Right (LR) flowcharts from flow edge vectors."""
+    by_id = {n.id: n for n in nodes if n.vtype != "comment"}
+    horiz = 0
+    vert = 0
+    for e in edges:
+        if e.edge_kind != "flow":
+            continue
+        if e.src in by_id and e.dst in by_id:
+            a, b = by_id[e.src], by_id[e.dst]
+            dx = abs(b.x_cm - a.x_cm)
+            dy = abs(b.y_cm - a.y_cm)
+            if dx > 1.25 * dy and b.x_cm > a.x_cm:
+                horiz += 1
+            elif dy > 1.25 * dx and b.y_cm < a.y_cm:
+                vert += 1
+    return horiz >= 2 and horiz > vert
+
+
 def _resolve_overlaps_and_align(
     nodes: List[_NodeLayout],
     edges: Sequence[EdgeRecord] = (),
     min_dx_cm: float = 0.75,
     min_dy_cm: float = 0.85,
+    is_lr: bool = False,
 ) -> None:
     """
     Deterministic post-layout refinement:
-    1. Edge-guided & spatial column snapping (eliminates diagonal/jogged lines caused by
-       4-6 deg scan/photo skew so vertical chains stay perfectly straight).
-    2. Enforces non-overlapping horizontal & vertical clearance between all pairs of nodes
-       (main.tex line 702: eliminates node overlaps in unified stitched mode).
+    1. Separates main flowchart blocks from GOST п. 3.4.3 comment callouts so comments never
+       disturb main column/row alignment.
+    2. Edge-guided & spatial alignment:
+       - In TD mode: snaps downward flow chains into laser-straight vertical columns (eliminating
+         4-6 deg scan skew).
+       - In LR mode (GOST п. 4.2.1): snaps left-to-right flow chains onto clean horizontal rows
+         and resolves horizontal spacing strictly along +X (never staggering rows vertically).
+    3. Re-attaches every comment callout cleanly at its host's exact y_cm with non-overlapping clearance.
     """
     if not nodes:
         return
 
-    # 1a. Edge-guided column snapping: if an edge goes downward between two nodes whose X coords
-    # differ only by small scan skew (<= 1.45 cm), pull them into the same column cluster.
-    parent_map = {n.id: n.id for n in nodes}
-
-    def find(u: str) -> str:
-        while parent_map[u] != u:
-            parent_map[u] = parent_map[parent_map[u]]
-            u = parent_map[u]
-        return u
-
-    def union(u: str, v: str) -> None:
-        ru, rv = find(u), find(v)
-        if ru != rv:
-            parent_map[rv] = ru
-
     by_id = {n.id: n for n in nodes}
-    for e in edges:
-        if e.src in by_id and e.dst in by_id and e.edge_kind == "flow":
-            a, b = by_id[e.src], by_id[e.dst]
-            if b.y_cm < a.y_cm - 0.3 and abs(a.x_cm - b.x_cm) <= 1.45:
-                union(a.id, b.id)
 
-    # Also align horizontal LR flow rows & comment brackets cleanly along shared Y
+    # Record host block + original side for every comment node before moving anything
+    comment_host: Dict[str, Tuple[str, int]] = {}  # comment_id -> (host_id, +1 right / -1 left)
     for e in edges:
         if e.src in by_id and e.dst in by_id:
             a, b = by_id[e.src], by_id[e.dst]
-            if abs(a.y_cm - b.y_cm) <= 0.85 and abs(a.x_cm - b.x_cm) > 1.2:
-                if e.edge_kind == "comment_link" or b.vtype == "comment":
-                    b.y_cm = a.y_cm
-                elif e.edge_kind == "flow":
-                    mid_y = 0.5 * (a.y_cm + b.y_cm)
-                    a.y_cm = mid_y
-                    b.y_cm = mid_y
+            if b.vtype == "comment" and a.vtype != "comment":
+                side = 1 if b.x_cm >= a.x_cm else -1
+                comment_host[b.id] = (a.id, side)
+            elif a.vtype == "comment" and b.vtype != "comment":
+                side = 1 if a.x_cm >= b.x_cm else -1
+                comment_host[a.id] = (b.id, side)
 
-    # Also merge clusters whose mean X are within 1.1 cm (general vertical alignment)
-    groups: Dict[str, List[_NodeLayout]] = {}
-    for n in nodes:
-        groups.setdefault(find(n.id), []).append(n)
-    for grp in groups.values():
-        mean_x = sum(n.x_cm for n in grp) / len(grp)
-        for n in grp:
-            n.x_cm = mean_x
+    main_nodes = [n for n in nodes if n.vtype != "comment"]
+    comment_nodes = [n for n in nodes if n.vtype == "comment"]
 
-    xs = sorted(n.x_cm for n in nodes)
-    clusters: List[List[float]] = []
-    for x in xs:
-        if not clusters or abs(x - (sum(clusters[-1]) / len(clusters[-1]))) > 1.05:
-            clusters.append([x])
-        else:
-            clusters[-1].append(x)
-    centers = [sum(c) / len(c) for c in clusters]
-    for n in nodes:
-        nearest = min(centers, key=lambda c: abs(n.x_cm - c))
-        if abs(n.x_cm - nearest) <= 1.05:
-            n.x_cm = nearest
+    if is_lr:
+        # Horizontal Left-to-Right layout (GOST п. 4.2.1)
+        parent_y = {n.id: n.id for n in main_nodes}
 
-    # 2. Sort top-to-bottom (TikZ Y goes UP, so higher y_cm is higher on page)
-    nodes.sort(key=lambda n: (-n.y_cm, n.x_cm))
+        def find_y(u: str) -> str:
+            while parent_y[u] != u:
+                parent_y[u] = parent_y[parent_y[u]]
+                u = parent_y[u]
+            return u
 
-    # Iterative overlap push-down / push-apart
-    for _ in range(14):
-        moved = False
-        for i in range(len(nodes)):
-            for j in range(i + 1, len(nodes)):
-                a, b = nodes[i], nodes[j]
-                req_dx = a.half_w_cm + b.half_w_cm + min_dx_cm
-                req_dy = a.half_h_cm + b.half_h_cm + min_dy_cm
-                dx = abs(a.x_cm - b.x_cm)
-                dy = abs(a.y_cm - b.y_cm)
-                if dx < req_dx and dy < req_dy:
-                    if dx < 1.3:
-                        b.y_cm = a.y_cm - req_dy
-                    else:
-                        push = 0.5 * (req_dx - dx) + 0.05
-                        if b.x_cm >= a.x_cm:
-                            b.x_cm += push
-                            a.x_cm -= push
+        def union_y(u: str, v: str) -> None:
+            ru, rv = find_y(u), find_y(v)
+            if ru != rv:
+                parent_y[rv] = ru
+
+        main_ids = {n.id for n in main_nodes}
+        for e in edges:
+            if e.edge_kind == "flow" and e.src in main_ids and e.dst in main_ids:
+                a, b = by_id[e.src], by_id[e.dst]
+                if b.x_cm > a.x_cm + 0.2 and abs(a.y_cm - b.y_cm) <= 2.4:
+                    union_y(a.id, b.id)
+
+        y_groups: Dict[str, List[_NodeLayout]] = {}
+        for n in main_nodes:
+            y_groups.setdefault(find_y(n.id), []).append(n)
+        for grp in y_groups.values():
+            mean_y = sum(n.y_cm for n in grp) / len(grp)
+            for n in grp:
+                n.y_cm = mean_y
+
+        # Sort left-to-right and enforce clean horizontal clearance along each row
+        main_nodes.sort(key=lambda n: (n.x_cm, -n.y_cm))
+        for _ in range(16):
+            moved = False
+            for i in range(len(main_nodes)):
+                for j in range(i + 1, len(main_nodes)):
+                    a, b = main_nodes[i], main_nodes[j]
+                    req_dx = a.half_w_cm + b.half_w_cm + max(min_dx_cm, 0.95)
+                    req_dy = a.half_h_cm + b.half_h_cm + min_dy_cm
+                    dx = abs(a.x_cm - b.x_cm)
+                    dy = abs(a.y_cm - b.y_cm)
+                    if dx < req_dx and dy < req_dy:
+                        if dy < 1.2:
+                            # Strictly separate left-to-right along X
+                            b.x_cm = a.x_cm + req_dx
                         else:
-                            b.x_cm -= push
-                            a.x_cm += push
-                    moved = True
-        if not moved:
-            break
+                            # Distinct horizontal rows -> separate vertically
+                            if b.y_cm <= a.y_cm:
+                                b.y_cm = a.y_cm - req_dy
+                            else:
+                                b.y_cm = a.y_cm + req_dy
+                        moved = True
+            if not moved:
+                break
+    else:
+        # Standard Top-to-Bottom layout (GOST п. 4.2.1)
+        parent_map = {n.id: n.id for n in main_nodes}
+
+        def find(u: str) -> str:
+            while parent_map[u] != u:
+                parent_map[u] = parent_map[parent_map[u]]
+                u = parent_map[u]
+            return u
+
+        def union(u: str, v: str) -> None:
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                parent_map[rv] = ru
+
+        main_ids = {n.id for n in main_nodes}
+        for e in edges:
+            if e.src in main_ids and e.dst in main_ids and e.edge_kind == "flow":
+                a, b = by_id[e.src], by_id[e.dst]
+                if b.y_cm < a.y_cm - 0.3 and abs(a.x_cm - b.x_cm) <= 1.65:
+                    union(a.id, b.id)
+
+        groups: Dict[str, List[_NodeLayout]] = {}
+        for n in main_nodes:
+            groups.setdefault(find(n.id), []).append(n)
+        for grp in groups.values():
+            mean_x = sum(n.x_cm for n in grp) / len(grp)
+            for n in grp:
+                n.x_cm = mean_x
+
+        xs = sorted(n.x_cm for n in main_nodes)
+        clusters: List[List[float]] = []
+        for x in xs:
+            if not clusters or abs(x - (sum(clusters[-1]) / len(clusters[-1]))) > 1.15:
+                clusters.append([x])
+            else:
+                clusters[-1].append(x)
+        centers = [sum(c) / len(c) for c in clusters]
+        for n in main_nodes:
+            nearest = min(centers, key=lambda c: abs(n.x_cm - c))
+            if abs(n.x_cm - nearest) <= 1.15:
+                n.x_cm = nearest
+
+        main_nodes.sort(key=lambda n: (-n.y_cm, n.x_cm))
+        for _ in range(14):
+            moved = False
+            for i in range(len(main_nodes)):
+                for j in range(i + 1, len(main_nodes)):
+                    a, b = main_nodes[i], main_nodes[j]
+                    req_dx = a.half_w_cm + b.half_w_cm + min_dx_cm
+                    req_dy = a.half_h_cm + b.half_h_cm + min_dy_cm
+                    dx = abs(a.x_cm - b.x_cm)
+                    dy = abs(a.y_cm - b.y_cm)
+                    if dx < req_dx and dy < req_dy:
+                        if dx < 1.3:
+                            b.y_cm = a.y_cm - req_dy
+                        else:
+                            push = 0.5 * (req_dx - dx) + 0.05
+                            if b.x_cm >= a.x_cm:
+                                b.x_cm += push
+                                a.x_cm -= push
+                            else:
+                                b.x_cm -= push
+                                a.x_cm += push
+                        moved = True
+            if not moved:
+                break
+
+    # Place comment callouts cleanly at their host's EXACT y_cm without ever moving main blocks
+    placed_all: List[_NodeLayout] = list(main_nodes)
+    for cn in comment_nodes:
+        if cn.id in comment_host:
+            hid, side = comment_host[cn.id]
+            host = by_id[hid]
+            cn.y_cm = host.y_cm
+            cn.x_cm = host.x_cm + side * (host.half_w_cm + cn.half_w_cm + 1.15)
+            # Nudge further outward if another block occupies this horizontal slot
+            for _ in range(8):
+                collided = False
+                for other in placed_all:
+                    if other.id == cn.id:
+                        continue
+                    req_dx = other.half_w_cm + cn.half_w_cm + 0.45
+                    req_dy = other.half_h_cm + cn.half_h_cm + 0.30
+                    if abs(other.x_cm - cn.x_cm) < req_dx and abs(other.y_cm - cn.y_cm) < req_dy:
+                        cn.x_cm = other.x_cm + side * (req_dx + 0.15)
+                        collided = True
+                if not collided:
+                    break
+        placed_all.append(cn)
 
 
 def _route_edges(
     nodes_by_id: Dict[str, _NodeLayout],
     edges: Sequence[EdgeRecord],
+    is_lr: bool = False,
 ) -> List[_EdgeLayout]:
     """
     Generates clean orthogonal GOST 19.701-90 TikZ paths for every edge:
@@ -203,14 +309,17 @@ def _route_edges(
     all_nodes = list(nodes_by_id.values())
     min_x = min(n.x_cm - n.half_w_cm for n in all_nodes)
     max_x = max(n.x_cm + n.half_w_cm for n in all_nodes)
+    min_y = min(n.y_cm - n.half_h_cm for n in all_nodes)
     max_y = max(n.y_cm + n.half_h_cm for n in all_nodes)
 
     left_channel_x = min_x - 1.15
     right_channel_x = max_x + 1.15
     top_channel_y = max_y + 1.05
+    bottom_channel_y = min_y - 1.05
     left_loops = 0
     right_loops = 0
     top_loops = 0
+    bottom_loops = 0
     merge_count_by_dst: Dict[str, int] = {}
 
     def next_merge_y(dn: _NodeLayout) -> float:
@@ -255,6 +364,48 @@ def _route_edges(
             )
             out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, draw_style, "", ""))
             continue
+
+        # Case 2: Horizontal LR layout routing (GOST п. 4.2.1 Left-to-Right)
+        if is_lr:
+            if abs(dy) < 0.75:
+                if dx >= 0:
+                    blocked_lr = any(
+                        other.id not in (sn.id, dn.id)
+                        and other.vtype != "comment"
+                        and abs(other.y_cm - sn.y_cm) < other.half_h_cm + 0.35
+                        and sn.x_cm < other.x_cm < dn.x_cm
+                        for other in all_nodes
+                    )
+                    if not blocked_lr:
+                        path_expr = f"({sn.tikz_id}.east) --{lbl_inline_above} ({dn.tikz_id}.west)"
+                    else:
+                        ch_y = bottom_channel_y - 0.65 * bottom_loops
+                        bottom_loops += 1
+                        path_expr = (
+                            f"({sn.tikz_id}.south) --{lbl_inline_right} ({sn.x_cm:.2f}, {ch_y:.2f}) "
+                            f"-- ({dn.x_cm:.2f}, {ch_y:.2f}) -- ({dn.tikz_id}.south)"
+                        )
+                else:
+                    ch_y = top_channel_y + 0.65 * top_loops
+                    top_loops += 1
+                    path_expr = (
+                        f"({sn.tikz_id}.north) -- ({sn.x_cm:.2f}, {ch_y:.2f}) "
+                        f"-- ({dn.x_cm:.2f}, {ch_y:.2f}) -- ({dn.tikz_id}.north)"
+                    )
+                out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, draw_style, "", ""))
+                continue
+            elif dx > 0.3:
+                # Branching/merging between upper/lower LR tracks
+                if dy < 0:
+                    path_expr = f"({sn.tikz_id}.south) --{lbl_inline_right} ({sn.x_cm:.2f}, {dn.y_cm:.2f}) -- ({dn.tikz_id}.west)"
+                else:
+                    mid_x = dn.x_cm - dn.half_w_cm - 0.45
+                    path_expr = (
+                        f"({sn.tikz_id}.east) -- ({mid_x:.2f}, {sn.y_cm:.2f}) "
+                        f"-- ({mid_x:.2f}, {dn.y_cm:.2f}) -- ({dn.tikz_id}.west)"
+                    )
+                out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, draw_style, "", ""))
+                continue
 
         if dy < -0.35:
             # Downward edge
@@ -571,9 +722,16 @@ def _build_page_layout(
             )
         )
 
-    _resolve_overlaps_and_align(nodes, edges=edges)
+    is_lr = _is_horizontal_lr_layout(nodes, edges)
+    if is_lr:
+        n_main = max(2, sum(1 for n in nodes if n.vtype != "comment"))
+        scale_x = max(1.65, (n_main * 5.0) / max(12.0, canvas_w_cm))
+        for n in nodes:
+            n.x_cm *= scale_x
+
+    _resolve_overlaps_and_align(nodes, edges=edges, is_lr=is_lr)
     nodes_by_id = {n.id: n for n in nodes}
-    edge_layouts = _route_edges(nodes_by_id, edges)
+    edge_layouts = _route_edges(nodes_by_id, edges, is_lr=is_lr)
     return nodes, edge_layouts
 
 
@@ -586,7 +744,7 @@ def generate_paginated_tikz(page_graphs: Sequence[PageGraph]) -> str:
     for pg in page_graphs:
         aspect = pg.height / max(1.0, float(pg.width))
         w_cm = 16.0
-        h_cm = max(14.0, min(28.0, w_cm * aspect))
+        h_cm = max(12.0, min(28.0, w_cm * aspect))
         nodes, edges = _build_page_layout(pg.vertices, pg.edges, canvas_w_cm=w_cm, canvas_h_cm=h_cm)
         rendered_pages.append({"title": f"{pg.page} (paginated)", "nodes": nodes, "edges": edges})
     return _GOST_TIKZ_TEMPLATE.render(pages=rendered_pages)
@@ -598,7 +756,7 @@ def generate_stitched_tikz(
 ) -> str:
     """
     Mode 2 (main.tex line 702 & 890): Unified stitched TikZ diagram combining all pages into
-    one non-overlapping vertical layout (connectors removed, stitched edges routed cleanly).
+    one non-overlapping vertical (or horizontal LR) layout (connectors removed, stitched edges routed cleanly).
     """
     aspect_by_page: Dict[int, float] = {}
     if page_graphs:
@@ -610,7 +768,7 @@ def generate_stitched_tikz(
     pages_present = sorted({v.page for v in stitched.vertices}) or [1]
     page_nodes_y_span: Dict[int, Tuple[float, float]] = {}
     for p in pages_present:
-        p_h = max(14.0, min(26.0, w_cm * aspect_by_page.get(p, 1.414)))
+        p_h = max(12.0, min(26.0, w_cm * aspect_by_page.get(p, 1.414)))
         ys = [v.bbox[1] * p_h for v in stitched.vertices if v.page == p]
         page_nodes_y_span[p] = (min(ys), max(ys)) if ys else (0.0, p_h)
 
@@ -624,7 +782,7 @@ def generate_stitched_tikz(
     nodes: List[_NodeLayout] = []
     for idx, v in enumerate(stitched.vertices, start=1):
         xc, yc, _, _ = v.bbox
-        p_h = max(14.0, min(26.0, w_cm * aspect_by_page.get(v.page, 1.414)))
+        p_h = max(12.0, min(26.0, w_cm * aspect_by_page.get(v.page, 1.414)))
         hw, hh = _node_half_sizes_cm(v.type)
         x_cm = xc * w_cm
         y_cm = page_top_y.get(v.page, 0.0) - yc * p_h
@@ -645,9 +803,16 @@ def generate_stitched_tikz(
             )
         )
 
-    _resolve_overlaps_and_align(nodes, edges=stitched.edges)
+    is_lr = (len(pages_present) == 1) and _is_horizontal_lr_layout(nodes, stitched.edges)
+    if is_lr:
+        n_main = max(2, sum(1 for n in nodes if n.vtype != "comment"))
+        scale_x = max(1.65, (n_main * 5.0) / max(12.0, w_cm))
+        for n in nodes:
+            n.x_cm *= scale_x
+
+    _resolve_overlaps_and_align(nodes, edges=stitched.edges, is_lr=is_lr)
     nodes_by_id = {n.id: n for n in nodes}
-    edge_layouts = _route_edges(nodes_by_id, stitched.edges)
+    edge_layouts = _route_edges(nodes_by_id, stitched.edges, is_lr=is_lr)
     return _GOST_TIKZ_TEMPLATE.render(pages=[{"title": "stitched", "nodes": nodes, "edges": edge_layouts}])
 
 

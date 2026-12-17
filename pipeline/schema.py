@@ -127,6 +127,20 @@ def canonicalize_edge_label(raw: str) -> str:
         return "1"
     if s_clean in {"0", "O", "О", "o", "о", "Q"}:
         return "0"
+    # Normalize short comparison branch labels (GOST п. 4.3.1.1: 'x < 0', 'A = B', '<', '=', '>')
+    m_cmp = re.match(r"^\s*([A-Za-z\u0400-\u04ff0-9_]+)?\s*(<=|>=|==|!=|<|>|=)\s*([A-Za-z\u0400-\u04ff0-9_]+)?\s*$", s_clean)
+    if m_cmp and (m_cmp.group(1) or m_cmp.group(3)):
+        lhs = "".join(CYR_TO_LAT_HOMOGLYPHS.get(c, c) for c in (m_cmp.group(1) or ""))
+        op = m_cmp.group(2)
+        rhs = "".join(CYR_TO_LAT_HOMOGLYPHS.get(c, c) for c in (m_cmp.group(3) or ""))
+        # Normalize OCR uppercase 'X' in 'X < 0' -> 'x < 0' when right-hand side is numeric
+        if lhs == "X" and rhs.isdigit():
+            lhs = "x"
+        if lhs and rhs:
+            return f"{lhs} {op} {rhs}"
+        if rhs:
+            return f"{op} {rhs}"
+        return f"{lhs} {op}"
     return s_clean
 
 
