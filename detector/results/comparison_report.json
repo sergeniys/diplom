@@ -1,0 +1,690 @@
+[
+  {
+    "run_name": "yolo11n-pose_img1024",
+    "model": "yolo11n-pose.pt",
+    "imgsz": 1024,
+    "epochs": 45,
+    "train_seconds": 2756.7,
+    "pt_size_mb": 5.41,
+    "onnx_size_mb": 10.9,
+    "best_pt": "/content/runs_gost/run_n1024/yolo11n-pose_img1024/weights/best.pt",
+    "best_onnx": "/content/runs_gost/run_n1024/yolo11n-pose_img1024/weights/best.onnx",
+    "val": {
+      "box_precision": 0.9988,
+      "box_recall": 0.9997,
+      "box_mAP50": 0.9999,
+      "box_mAP50_95": 0.983,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.999
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 1.0,
+        "preparation": 0.999,
+        "predefined_process": 1.0,
+        "connector": 0.9989,
+        "arrow": 0.9845,
+        "edge_label": 0.8654
+      }
+    },
+    "test_clean": {
+      "box_precision": 0.999,
+      "box_recall": 0.9997,
+      "box_mAP50": 0.9989,
+      "box_mAP50_95": 0.9826,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.9899
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9916,
+        "edge_label": 0.8524
+      }
+    },
+    "test_corrupted": {
+      "box_precision": 0.9984,
+      "box_recall": 0.9995,
+      "box_mAP50": 0.9989,
+      "box_mAP50_95": 0.9804,
+      "pose_precision": 0.111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.11,
+      "pose_mAP50_95": 0.11,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.99
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 0.999,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9973,
+        "arrow": 0.9812,
+        "edge_label": 0.8468
+      }
+    },
+    "arrow_ablation_test_clean": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 1.0,
+        "arrow_f1": 1.0,
+        "tp": 1874,
+        "fp": 0,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9908,
+        "mean_tail_err_px": 2.94,
+        "mean_head_err_px": 2.75,
+        "mean_tail_err_norm": 0.00118,
+        "mean_head_err_norm": 0.0011
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9942,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9971,
+        "tp": 1874,
+        "fp": 11,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9908,
+        "mean_tail_err_px": 2.94,
+        "mean_head_err_px": 2.75,
+        "mean_tail_err_norm": 0.00118,
+        "mean_head_err_norm": 0.0011
+      }
+    },
+    "arrow_ablation_test_corrupted": {
+      "iou_nms": {
+        "arrow_precision": 0.9995,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9997,
+        "tp": 1935,
+        "fp": 1,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9869,
+        "mean_tail_err_px": 3.57,
+        "mean_head_err_px": 3.42,
+        "mean_tail_err_norm": 0.00132,
+        "mean_head_err_norm": 0.00126
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9954,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9977,
+        "tp": 1935,
+        "fp": 9,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9869,
+        "mean_tail_err_px": 3.57,
+        "mean_head_err_px": 3.42,
+        "mean_tail_err_norm": 0.00132,
+        "mean_head_err_norm": 0.00126
+      }
+    },
+    "local_cpu_onnx_benchmark": {
+      "cpu": "AMD Ryzen 7 5700G (ONNX Runtime CPU)",
+      "num_pages": 20,
+      "mean_ms": 143.4,
+      "median_ms": 144.5,
+      "p95_ms": 154.2,
+      "fps": 6.97,
+      "avg_detections": 29.2
+    }
+  },
+  {
+    "run_name": "yolo11n-pose_img1280",
+    "model": "yolo11n-pose.pt",
+    "imgsz": 1280,
+    "epochs": 40,
+    "train_seconds": 3011.7,
+    "pt_size_mb": 5.46,
+    "onnx_size_mb": 11.27,
+    "best_pt": "/content/runs_gost/run_n1280/yolo11n-pose_img1280/weights/best.pt",
+    "best_onnx": "/content/runs_gost/run_n1280/yolo11n-pose_img1280/weights/best.onnx",
+    "val": {
+      "box_precision": 0.9988,
+      "box_recall": 0.9998,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9862,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1108,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 0.999,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9989,
+        "arrow": 0.9866,
+        "edge_label": 0.8914
+      }
+    },
+    "test_clean": {
+      "box_precision": 0.9992,
+      "box_recall": 0.9998,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9876,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9951,
+        "edge_label": 0.8942
+      }
+    },
+    "test_corrupted": {
+      "box_precision": 0.999,
+      "box_recall": 0.9998,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9849,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.11,
+      "pose_mAP50_95": 0.11,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.9998
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9979,
+        "arrow": 0.9811,
+        "edge_label": 0.886
+      }
+    },
+    "arrow_ablation_test_clean": {
+      "iou_nms": {
+        "arrow_precision": 0.9995,
+        "arrow_recall": 0.9995,
+        "arrow_f1": 0.9995,
+        "tp": 1873,
+        "fp": 1,
+        "fn": 1,
+        "mean_oks_sigma008": 0.9909,
+        "mean_tail_err_px": 2.9,
+        "mean_head_err_px": 2.78,
+        "mean_tail_err_norm": 0.00116,
+        "mean_head_err_norm": 0.00112
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9947,
+        "arrow_recall": 0.9995,
+        "arrow_f1": 0.9971,
+        "tp": 1873,
+        "fp": 10,
+        "fn": 1,
+        "mean_oks_sigma008": 0.9909,
+        "mean_tail_err_px": 2.9,
+        "mean_head_err_px": 2.78,
+        "mean_tail_err_norm": 0.00116,
+        "mean_head_err_norm": 0.00112
+      }
+    },
+    "arrow_ablation_test_corrupted": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 0.9995,
+        "arrow_f1": 0.9997,
+        "tp": 1934,
+        "fp": 0,
+        "fn": 1,
+        "mean_oks_sigma008": 0.9883,
+        "mean_tail_err_px": 3.42,
+        "mean_head_err_px": 3.25,
+        "mean_tail_err_norm": 0.00125,
+        "mean_head_err_norm": 0.0012
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9985,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9992,
+        "tp": 1935,
+        "fp": 3,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9883,
+        "mean_tail_err_px": 3.43,
+        "mean_head_err_px": 3.25,
+        "mean_tail_err_norm": 0.00125,
+        "mean_head_err_norm": 0.0012
+      }
+    },
+    "local_cpu_onnx_benchmark": {
+      "cpu": "AMD Ryzen 7 5700G (ONNX Runtime CPU)",
+      "num_pages": 20,
+      "mean_ms": 239.0,
+      "median_ms": 234.4,
+      "p95_ms": 255.5,
+      "fps": 4.18,
+      "avg_detections": 29.1
+    }
+  },
+  {
+    "run_name": "yolo11s-pose_img1024",
+    "model": "yolo11s-pose.pt",
+    "imgsz": 1024,
+    "epochs": 40,
+    "train_seconds": 3036.5,
+    "pt_size_mb": 18.89,
+    "onnx_size_mb": 37.78,
+    "best_pt": "/content/runs_gost/run_s1024/yolo11s-pose_img1024/weights/best.pt",
+    "best_onnx": "/content/runs_gost/run_s1024/yolo11s-pose_img1024/weights/best.onnx",
+    "val": {
+      "box_precision": 0.999,
+      "box_recall": 0.9998,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9875,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 0.9879,
+        "edge_label": 0.8993
+      }
+    },
+    "test_clean": {
+      "box_precision": 0.999,
+      "box_recall": 0.9994,
+      "box_mAP50": 0.9989,
+      "box_mAP50_95": 0.9869,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.9901
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9942,
+        "edge_label": 0.8887
+      }
+    },
+    "test_corrupted": {
+      "box_precision": 0.9991,
+      "box_recall": 0.9998,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9855,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 0.9858,
+        "edge_label": 0.8849
+      }
+    },
+    "arrow_ablation_test_clean": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 0.9995,
+        "arrow_f1": 0.9997,
+        "tp": 1873,
+        "fp": 0,
+        "fn": 1,
+        "mean_oks_sigma008": 0.9942,
+        "mean_tail_err_px": 2.39,
+        "mean_head_err_px": 2.15,
+        "mean_tail_err_norm": 0.00096,
+        "mean_head_err_norm": 0.00086
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9963,
+        "arrow_recall": 0.9995,
+        "arrow_f1": 0.9979,
+        "tp": 1873,
+        "fp": 7,
+        "fn": 1,
+        "mean_oks_sigma008": 0.9942,
+        "mean_tail_err_px": 2.39,
+        "mean_head_err_px": 2.15,
+        "mean_tail_err_norm": 0.00096,
+        "mean_head_err_norm": 0.00086
+      }
+    },
+    "arrow_ablation_test_corrupted": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 1.0,
+        "arrow_f1": 1.0,
+        "tp": 1935,
+        "fp": 0,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9913,
+        "mean_tail_err_px": 2.96,
+        "mean_head_err_px": 2.74,
+        "mean_tail_err_norm": 0.0011,
+        "mean_head_err_norm": 0.00101
+      },
+      "oks_nms": {
+        "arrow_precision": 0.999,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9995,
+        "tp": 1935,
+        "fp": 2,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9913,
+        "mean_tail_err_px": 2.96,
+        "mean_head_err_px": 2.74,
+        "mean_tail_err_norm": 0.0011,
+        "mean_head_err_norm": 0.00101
+      }
+    },
+    "local_cpu_onnx_benchmark": {
+      "cpu": "AMD Ryzen 7 5700G (ONNX Runtime CPU)",
+      "num_pages": 20,
+      "mean_ms": 338.9,
+      "median_ms": 329.7,
+      "p95_ms": 375.4,
+      "fps": 2.95,
+      "avg_detections": 29.1
+    }
+  },
+  {
+    "run_name": "yolo11s-pose_img1280",
+    "model": "yolo11s-pose.pt",
+    "imgsz": 1280,
+    "epochs": 40,
+    "train_seconds": 4593.8,
+    "pt_size_mb": 18.94,
+    "onnx_size_mb": 38.15,
+    "best_pt": "/content/runs_gost/run_s1280/yolo11s-pose_img1280/weights/best.pt",
+    "best_onnx": "/content/runs_gost/run_s1280/yolo11s-pose_img1280/weights/best.onnx",
+    "val": {
+      "box_precision": 0.9991,
+      "box_recall": 1.0,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9898,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9999,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9987,
+        "arrow": 0.9909,
+        "edge_label": 0.9189
+      }
+    },
+    "test_clean": {
+      "box_precision": 0.9995,
+      "box_recall": 0.9999,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9907,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9977,
+        "edge_label": 0.9194
+      }
+    },
+    "test_corrupted": {
+      "box_precision": 0.9993,
+      "box_recall": 1.0,
+      "box_mAP50": 1.0,
+      "box_mAP50_95": 0.9889,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 1.0
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9889,
+        "edge_label": 0.9121
+      }
+    },
+    "arrow_ablation_test_clean": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 1.0,
+        "arrow_f1": 1.0,
+        "tp": 1874,
+        "fp": 0,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9939,
+        "mean_tail_err_px": 2.38,
+        "mean_head_err_px": 2.19,
+        "mean_tail_err_norm": 0.00096,
+        "mean_head_err_norm": 0.00088
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9984,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9992,
+        "tp": 1874,
+        "fp": 3,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9939,
+        "mean_tail_err_px": 2.38,
+        "mean_head_err_px": 2.19,
+        "mean_tail_err_norm": 0.00096,
+        "mean_head_err_norm": 0.00088
+      }
+    },
+    "arrow_ablation_test_corrupted": {
+      "iou_nms": {
+        "arrow_precision": 0.9995,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9997,
+        "tp": 1935,
+        "fp": 1,
+        "fn": 0,
+        "mean_oks_sigma008": 0.993,
+        "mean_tail_err_px": 2.75,
+        "mean_head_err_px": 2.52,
+        "mean_tail_err_norm": 0.00102,
+        "mean_head_err_norm": 0.00093
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9985,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9992,
+        "tp": 1935,
+        "fp": 3,
+        "fn": 0,
+        "mean_oks_sigma008": 0.993,
+        "mean_tail_err_px": 2.75,
+        "mean_head_err_px": 2.52,
+        "mean_tail_err_norm": 0.00102,
+        "mean_head_err_norm": 0.00093
+      }
+    },
+    "local_cpu_onnx_benchmark": {
+      "cpu": "AMD Ryzen 7 5700G (ONNX Runtime CPU)",
+      "num_pages": 20,
+      "mean_ms": 588.1,
+      "median_ms": 570.3,
+      "p95_ms": 667.3,
+      "fps": 1.7,
+      "avg_detections": 29.1
+    }
+  }
+]

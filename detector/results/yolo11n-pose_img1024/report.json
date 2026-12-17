@@ -1,0 +1,165 @@
+[
+  {
+    "run_name": "yolo11n-pose_img1024",
+    "model": "yolo11n-pose.pt",
+    "imgsz": 1024,
+    "epochs": 45,
+    "train_seconds": 2756.7,
+    "pt_size_mb": 5.41,
+    "onnx_size_mb": 10.9,
+    "best_pt": "/content/runs_gost/run_n1024/yolo11n-pose_img1024/weights/best.pt",
+    "best_onnx": "/content/runs_gost/run_n1024/yolo11n-pose_img1024/weights/best.onnx",
+    "val": {
+      "box_precision": 0.9988,
+      "box_recall": 0.9997,
+      "box_mAP50": 0.9999,
+      "box_mAP50_95": 0.983,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.999
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 1.0,
+        "preparation": 0.999,
+        "predefined_process": 1.0,
+        "connector": 0.9989,
+        "arrow": 0.9845,
+        "edge_label": 0.8654
+      }
+    },
+    "test_clean": {
+      "box_precision": 0.999,
+      "box_recall": 0.9997,
+      "box_mAP50": 0.9989,
+      "box_mAP50_95": 0.9826,
+      "pose_precision": 0.1111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.1111,
+      "pose_mAP50_95": 0.1111,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.9899
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.999,
+        "arrow": 0.9916,
+        "edge_label": 0.8524
+      }
+    },
+    "test_corrupted": {
+      "box_precision": 0.9984,
+      "box_recall": 0.9995,
+      "box_mAP50": 0.9989,
+      "box_mAP50_95": 0.9804,
+      "pose_precision": 0.111,
+      "pose_recall": 0.1111,
+      "pose_mAP50": 0.11,
+      "pose_mAP50_95": 0.11,
+      "per_class_box_ap50": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 1.0,
+        "data": 1.0,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 1.0,
+        "arrow": 1.0,
+        "edge_label": 0.99
+      },
+      "per_class_box_ap50_95": {
+        "terminator": 1.0,
+        "process": 1.0,
+        "decision": 0.999,
+        "data": 0.999,
+        "preparation": 1.0,
+        "predefined_process": 1.0,
+        "connector": 0.9973,
+        "arrow": 0.9812,
+        "edge_label": 0.8468
+      }
+    },
+    "arrow_ablation_test_clean": {
+      "iou_nms": {
+        "arrow_precision": 1.0,
+        "arrow_recall": 1.0,
+        "arrow_f1": 1.0,
+        "tp": 1874,
+        "fp": 0,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9908,
+        "mean_tail_err_px": 2.94,
+        "mean_head_err_px": 2.75,
+        "mean_tail_err_norm": 0.00118,
+        "mean_head_err_norm": 0.0011
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9942,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9971,
+        "tp": 1874,
+        "fp": 11,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9908,
+        "mean_tail_err_px": 2.94,
+        "mean_head_err_px": 2.75,
+        "mean_tail_err_norm": 0.00118,
+        "mean_head_err_norm": 0.0011
+      }
+    },
+    "arrow_ablation_test_corrupted": {
+      "iou_nms": {
+        "arrow_precision": 0.9995,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9997,
+        "tp": 1935,
+        "fp": 1,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9869,
+        "mean_tail_err_px": 3.57,
+        "mean_head_err_px": 3.42,
+        "mean_tail_err_norm": 0.00132,
+        "mean_head_err_norm": 0.00126
+      },
+      "oks_nms": {
+        "arrow_precision": 0.9954,
+        "arrow_recall": 1.0,
+        "arrow_f1": 0.9977,
+        "tp": 1935,
+        "fp": 9,
+        "fn": 0,
+        "mean_oks_sigma008": 0.9869,
+        "mean_tail_err_px": 3.57,
+        "mean_head_err_px": 3.42,
+        "mean_tail_err_norm": 0.00132,
+        "mean_head_err_norm": 0.00126
+      }
+    }
+  }
+]
