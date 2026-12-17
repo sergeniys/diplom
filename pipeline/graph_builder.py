@@ -10,7 +10,14 @@ import networkx as nx
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from detector.oks_nms import ARROW_CLASS_ID, Detection, _bbox_iou_matrix, compute_arrow_oks
+from detector.oks_nms import (
+    ARROW_CLASS_ID,
+    DASHED_LINK_CLASS_ID,
+    KEYPOINT_CLASS_IDS,
+    Detection,
+    _bbox_iou_matrix,
+    compute_arrow_oks,
+)
 
 from .ocr_engine import OCRResult
 from .schema import (
@@ -40,35 +47,38 @@ def refine_arrow_detections_hybrid_nms(
     - Suppresses shifted duplicate predictions of the SAME arrow via OKS, endpoint proximity,
       or joint (high IoU + moderate OKS).
     """
-    non_arrows = [d for d in detections if d.class_id != ARROW_CLASS_ID]
-    arrows = [d for d in detections if d.class_id == ARROW_CLASS_ID and d.tail is not None and d.head is not None]
-    if len(arrows) <= 1:
-        return non_arrows + arrows
+    non_links = [d for d in detections if d.class_id not in KEYPOINT_CLASS_IDS]
+    out: List[Detection] = list(non_links)
+    for link_cid in KEYPOINT_CLASS_IDS:
+        arrows = [d for d in detections if d.class_id == link_cid and d.tail is not None and d.head is not None]
+        if len(arrows) <= 1:
+            out.extend(arrows)
+            continue
+        arrows.sort(key=lambda d: d.conf, reverse=True)
+        boxes = np.array([d.bbox_xyxy for d in arrows], dtype=np.float32)
+        kpts = np.array([[d.tail, d.head] for d in arrows], dtype=np.float32)
 
-    arrows.sort(key=lambda d: d.conf, reverse=True)
-    boxes = np.array([d.bbox_xyxy for d in arrows], dtype=np.float32)
-    kpts = np.array([[d.tail, d.head] for d in arrows], dtype=np.float32)
+        order = np.arange(len(arrows))
+        keep_idx: List[int] = []
+        while order.size > 0:
+            i = int(order[0])
+            keep_idx.append(i)
+            if order.size == 1:
+                break
+            rest = order[1:]
+            oks = compute_arrow_oks(kpts[i], boxes[i], kpts[rest], boxes[rest])
+            ious = _bbox_iou_matrix(boxes[i], boxes[rest])
+            d_tail = np.linalg.norm(kpts[rest, 0, :] - kpts[i, 0, :], axis=1)
+            d_head = np.linalg.norm(kpts[rest, 1, :] - kpts[i, 1, :], axis=1)
+            is_dup = (
+                (oks > oks_thr)
+                | ((d_tail < max_endpoint_dup_px) & (d_head < max_endpoint_dup_px))
+                | ((ious > high_iou_dup_thr) & (oks > high_iou_oks_thr))
+            )
+            order = rest[~is_dup]
+        out.extend(arrows[i] for i in keep_idx)
 
-    order = np.arange(len(arrows))
-    keep_idx: List[int] = []
-    while order.size > 0:
-        i = int(order[0])
-        keep_idx.append(i)
-        if order.size == 1:
-            break
-        rest = order[1:]
-        oks = compute_arrow_oks(kpts[i], boxes[i], kpts[rest], boxes[rest])
-        ious = _bbox_iou_matrix(boxes[i], boxes[rest])
-        d_tail = np.linalg.norm(kpts[rest, 0, :] - kpts[i, 0, :], axis=1)
-        d_head = np.linalg.norm(kpts[rest, 1, :] - kpts[i, 1, :], axis=1)
-        is_dup = (
-            (oks > oks_thr)
-            | ((d_tail < max_endpoint_dup_px) & (d_head < max_endpoint_dup_px))
-            | ((ious > high_iou_dup_thr) & (oks > high_iou_oks_thr))
-        )
-        order = rest[~is_dup]
-
-    return non_arrows + [arrows[i] for i in keep_idx]
+    return out
 
 
 def _point_to_segment_dist(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> float:
@@ -96,15 +106,22 @@ def _point_in_polygon(px: float, py: float, poly: Sequence[Tuple[float, float]])
 def _node_polygon(class_name: str, bbox_xyxy: Tuple[float, float, float, float]) -> List[Tuple[float, float]]:
     x1, y1, x2, y2 = bbox_xyxy
     xc, yc = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+    w = max(1.0, x2 - x1)
     h = max(1.0, y2 - y1)
     if class_name == "decision":
         return [(xc, y1), (x2, yc), (xc, y2), (x1, yc)]
     if class_name == "data":
-        skew = min(0.28 * h, 0.35 * (x2 - x1))
+        skew = min(0.28 * h, 0.35 * w)
         return [(x1 + skew, y1), (x2, y1), (x2 - skew, y2), (x1, y2)]
     if class_name == "preparation":
-        tip = min(0.28 * h, 0.35 * (x2 - x1))
+        tip = min(0.28 * h, 0.35 * w)
         return [(x1 + tip, y1), (x2 - tip, y1), (x2, yc), (x2 - tip, y2), (x1 + tip, y2), (x1, yc)]
+    if class_name == "loop_start":
+        c = min(0.14 * w, 0.36 * h)
+        return [(x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2), (x1, y2), (x1, y1 + c)]
+    if class_name == "loop_end":
+        c = min(0.14 * w, 0.36 * h)
+        return [(x1, y1), (x2, y1), (x2, y2 - c), (x2 - c, y2), (x1 + c, y2), (x1, y2 - c)]
     return [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
 
 
@@ -184,7 +201,7 @@ def build_page_graph(
     refined = refine_arrow_detections_hybrid_nms(detections)
 
     node_dets = [d for d in refined if d.class_name in GOST_NODE_CLASSES]
-    arrow_dets = [d for d in refined if d.class_id == ARROW_CLASS_ID and d.tail is not None and d.head is not None]
+    arrow_dets = [d for d in refined if d.class_id in KEYPOINT_CLASS_IDS and d.tail is not None and d.head is not None]
     label_dets = [d for d in refined if d.class_name == "edge_label"]
 
     # Deterministic reading order for vertices (top-to-bottom, left-to-right)
@@ -230,18 +247,22 @@ def build_page_graph(
 
     resolved: List[_ResolvedArrow] = [_ResolvedArrow(det=a) for a in arrow_dets]
 
-    # Step 1: Attach every arrow's TAIL to its source GOST block
+    # Step 1: Attach every link's TAIL to its source GOST block
     for ra in resolved:
         tx, ty = ra.det.tail  # type: ignore[misc]
+        is_dashed = ra.det.class_id == DASHED_LINK_CLASS_ID
         best_vid: Optional[str] = None
         best_score = float("inf")
         best_raw_d = float("inf")
         for v in vertices:
+            # Flow arrows never start from a comment bracket; dashed_links can connect blocks <-> comments
+            if not is_dashed and v.type == "comment":
+                continue
             x1, y1, x2, y2 = node_bboxes_px[v.id]
             d_raw = point_to_node_distance(tx, ty, v.type, (x1, y1, x2, y2))
             # Mild GOST p.4.2.4 tie-breaker: flow rarely leaves from the top edge of a block
             penalty = 0.0
-            if ty < y1 - 3.0 and v.type != "connector":
+            if not is_dashed and ty < y1 - 3.0 and v.type not in ("connector", "parallel"):
                 penalty = 10.0
             score = d_raw + penalty
             if score < best_score:
@@ -255,10 +276,13 @@ def build_page_graph(
     # Step 2a: First pass — directly attach HEADs that clearly land on a target block contour
     for ra in resolved:
         hx, hy = ra.det.head  # type: ignore[misc]
+        is_dashed = ra.det.class_id == DASHED_LINK_CLASS_ID
         best_vid: Optional[str] = None
         best_d = float("inf")
         for v in vertices:
             if v.id == ra.src_id:
+                continue
+            if not is_dashed and v.type == "comment":
                 continue
             d_raw = point_to_node_distance(hx, hy, v.type, node_bboxes_px[v.id])
             if d_raw < best_d:
@@ -268,19 +292,17 @@ def build_page_graph(
             ra.dst_id = best_vid
             ra.dst_dist = best_d
 
-    # Step 2b: T-Junction Merge Resolution (main.tex line 698 & 916)
-    # Any arrow whose head lands directly on another arrow's entry stem (e.g., loop-back or else-branch
-    # merging into a vertical trunk arrow above a block) inherits that trunk arrow's target block!
+    # Step 2b: T-Junction Merge Resolution (main.tex line 698 & 916, both TD vertical & LR horizontal stems)
     for _ in range(4):
         changed = False
         for i, ra in enumerate(resolved):
-            if ra.dst_id is not None:
+            if ra.dst_id is not None or ra.det.class_id == DASHED_LINK_CLASS_ID:
                 continue
             hx, hy = ra.det.head  # type: ignore[misc]
             best_trunk_dst: Optional[str] = None
             best_stem_d = float("inf")
             for j, trunk in enumerate(resolved):
-                if i == j or trunk.dst_id is None or trunk.dst_id == ra.src_id:
+                if i == j or trunk.det.class_id == DASHED_LINK_CLASS_ID or trunk.dst_id is None or trunk.dst_id == ra.src_id:
                     continue
                 bx1, by1, bx2, by2 = trunk.det.bbox_xyxy
                 pad = t_merge_stem_thr
@@ -291,9 +313,11 @@ def build_page_graph(
                     if d_seg < best_stem_d:
                         best_stem_d = d_seg
                         best_trunk_dst = trunk.dst_id
-            # Also compute nearest block distance to compare
             nearest_node_d = min(
-                (point_to_node_distance(hx, hy, v.type, node_bboxes_px[v.id]) for v in vertices if v.id != ra.src_id),
+                (
+                    point_to_node_distance(hx, hy, v.type, node_bboxes_px[v.id])
+                    for v in vertices if v.id != ra.src_id and v.type != "comment"
+                ),
                 default=float("inf"),
             )
             if best_trunk_dst is not None and best_stem_d <= t_merge_stem_thr and best_stem_d <= nearest_node_d + 6.0:
@@ -304,21 +328,23 @@ def build_page_graph(
         if not changed:
             break
 
-    # Step 2c: Fallback nearest-block snap for any remaining unresolved arrow heads
+    # Step 2c: Fallback nearest-block snap for any remaining unresolved heads
     for ra in resolved:
         if ra.dst_id is not None:
             continue
         hx, hy = ra.det.head  # type: ignore[misc]
+        is_dashed = ra.det.class_id == DASHED_LINK_CLASS_ID
         best_vid: Optional[str] = None
         best_score = float("inf")
         best_raw_d = float("inf")
         for v in vertices:
             if v.id == ra.src_id:
                 continue
+            if not is_dashed and v.type == "comment":
+                continue
             x1, y1, x2, y2 = node_bboxes_px[v.id]
             d_raw = point_to_node_distance(hx, hy, v.type, (x1, y1, x2, y2))
-            # Prefer entering top/side rather than bottom of a block
-            penalty = 12.0 if (hy > y2 + 4.0 and v.type != "connector") else 0.0
+            penalty = 12.0 if (not is_dashed and hy > y2 + 4.0 and v.type not in ("connector", "parallel")) else 0.0
             if d_raw + penalty < best_score:
                 best_score = d_raw + penalty
                 best_raw_d = d_raw
@@ -330,9 +356,8 @@ def build_page_graph(
     # Filter to valid resolved edges
     valid_arrows = [ra for ra in resolved if ra.src_id is not None and ra.dst_id is not None]
 
-    # Step 3: Associate edge_label detections to outgoing arrows of decision/preparation blocks
+    # Step 3: Associate edge_label detections to outgoing flow arrows of decision/preparation blocks
     if label_dets and valid_arrows:
-        # Group outgoing arrows by source node, preferring decision nodes first
         lbl_texts: List[str] = []
         lbl_centers: List[Tuple[float, float]] = []
         for ld in label_dets:
@@ -341,55 +366,52 @@ def build_page_graph(
             lbl_texts.append(canonicalize_edge_label(raw_lbl))
             lbl_centers.append((0.5 * (ld.bbox_xyxy[0] + ld.bbox_xyxy[2]), 0.5 * (ld.bbox_xyxy[1] + ld.bbox_xyxy[3])))
 
-        # Preferentially match to arrows leaving decision (or preparation) nodes
         candidate_indices = [
-            idx for idx, ra in enumerate(valid_arrows) if node_types.get(ra.src_id or "", "") in ("decision", "preparation")
+            idx for idx, ra in enumerate(valid_arrows)
+            if ra.det.class_id == ARROW_CLASS_ID and node_types.get(ra.src_id or "", "") in ("decision", "preparation")
         ]
         if not candidate_indices:
-            candidate_indices = list(range(len(valid_arrows)))
+            candidate_indices = [idx for idx, ra in enumerate(valid_arrows) if ra.det.class_id == ARROW_CLASS_ID]
 
-        n_lbl = len(label_dets)
-        n_arr = len(candidate_indices)
-        max_lbl_dist = max(140.0, 0.08 * diag)
-        cost = np.full((n_lbl, n_arr), 1e6, dtype=np.float64)
+        if candidate_indices:
+            n_lbl = len(label_dets)
+            n_arr = len(candidate_indices)
+            max_lbl_dist = max(165.0, 0.095 * diag)
+            cost = np.full((n_lbl, n_arr), 1e6, dtype=np.float64)
 
-        for li, (lx, ly) in enumerate(lbl_centers):
-            for ci, ai in enumerate(candidate_indices):
-                ra = valid_arrows[ai]
-                tx, ty = ra.det.tail  # type: ignore[misc]
-                hx, hy = ra.det.head  # type: ignore[misc]
-                # Compute distance to tail AND to the initial stub leaving the source block
-                d_tail = math.hypot(lx - tx, ly - ty)
-                # Estimate initial exit direction from source center -> tail
-                sx1, sy1, sx2, sy2 = node_bboxes_px[ra.src_id]  # type: ignore[index]
-                scx, scy = 0.5 * (sx1 + sx2), 0.5 * (sy1 + sy2)
-                vx, vy = tx - scx, ty - scy
-                vnorm = math.hypot(vx, vy)
-                if vnorm > 1e-3:
-                    stub_len = 55.0
-                    stub_x, stub_y = tx + (vx / vnorm) * stub_len, ty + (vy / vnorm) * stub_len
-                    d_stub = _point_to_segment_dist(lx, ly, tx, ty, stub_x, stub_y)
-                else:
-                    d_stub = d_tail
-                d_eff = min(d_tail, d_stub)
-                # Slight bonus if arrow is from a decision block
-                if node_types.get(ra.src_id or "", "") != "decision":
-                    d_eff += 35.0
-                # Penalize if label is actually closer to head than tail
-                d_head = math.hypot(lx - hx, ly - hy)
-                if d_head + 15.0 < d_tail:
-                    d_eff += 60.0
-                if d_eff <= max_lbl_dist:
-                    cost[li, ci] = d_eff
+            for li, (lx, ly) in enumerate(lbl_centers):
+                for ci, ai in enumerate(candidate_indices):
+                    ra = valid_arrows[ai]
+                    tx, ty = ra.det.tail  # type: ignore[misc]
+                    hx, hy = ra.det.head  # type: ignore[misc]
+                    d_tail = math.hypot(lx - tx, ly - ty)
+                    sx1, sy1, sx2, sy2 = node_bboxes_px[ra.src_id]  # type: ignore[index]
+                    scx, scy = 0.5 * (sx1 + sx2), 0.5 * (sy1 + sy2)
+                    vx, vy = tx - scx, ty - scy
+                    vnorm = math.hypot(vx, vy)
+                    if vnorm > 1e-3:
+                        stub_len = 55.0
+                        stub_x, stub_y = tx + (vx / vnorm) * stub_len, ty + (vy / vnorm) * stub_len
+                        d_stub = _point_to_segment_dist(lx, ly, tx, ty, stub_x, stub_y)
+                    else:
+                        d_stub = d_tail
+                    # Also check distance to vertical drop near head for switch-comb branches (п. 4.3.1.1(2))
+                    bx1, by1, bx2, by2 = ra.det.bbox_xyxy
+                    d_leg = _point_to_segment_dist(lx, ly, hx, max(by1, hy - 140.0), hx, hy)
+                    d_eff = min(d_tail, d_stub, d_leg + 8.0)
+                    if node_types.get(ra.src_id or "", "") != "decision":
+                        d_eff += 35.0
+                    if d_eff <= max_lbl_dist:
+                        cost[li, ci] = d_eff
 
-        row_ind, col_ind = linear_sum_assignment(cost)
-        for li, ci in zip(row_ind, col_ind):
-            if cost[li, ci] <= max_lbl_dist and lbl_texts[li]:
-                valid_arrows[candidate_indices[ci]].label = lbl_texts[li]
+            row_ind, col_ind = linear_sum_assignment(cost)
+            for li, ci in zip(row_ind, col_ind):
+                if cost[li, ci] <= max_lbl_dist and lbl_texts[li]:
+                    valid_arrows[candidate_indices[ci]].label = lbl_texts[li]
 
-    # Step 4: Build EdgeRecords (deduplicating identical (src, dst, label) edges if any)
+    # Step 4: Build EdgeRecords (preserving edge_kind: flow | dashed | comment_link)
     edges: List[EdgeRecord] = []
-    seen_edges: Dict[Tuple[str, str, str], int] = {}
+    seen_edges: Dict[Tuple[str, str, str, str], int] = {}
     for ra in valid_arrows:
         assert ra.src_id is not None and ra.dst_id is not None
         tx, ty = ra.det.tail  # type: ignore[misc]
@@ -399,17 +421,31 @@ def build_page_graph(
             tail=(tx / max(1.0, float(img_width)), ty / max(1.0, float(img_height))),
             head=(hx / max(1.0, float(img_width)), hy / max(1.0, float(img_height))),
         )
-        key = (ra.src_id, ra.dst_id, ra.label)
+        src_id, dst_id = ra.src_id, ra.dst_id
+        if ra.det.class_id == DASHED_LINK_CLASS_ID:
+            if node_types.get(src_id) == "comment" and node_types.get(dst_id) != "comment":
+                # Normalize direction: target block -> comment bracket
+                src_id, dst_id = dst_id, src_id
+                ekind = "comment_link"
+            elif node_types.get(dst_id) == "comment":
+                ekind = "comment_link"
+            else:
+                ekind = "dashed"
+        else:
+            ekind = "flow"
+
+        key = (src_id, dst_id, ra.label, ekind)
         if key in seen_edges:
             continue
         seen_edges[key] = len(edges)
         edges.append(
             EdgeRecord(
-                src=ra.src_id,
-                dst=ra.dst_id,
+                src=src_id,
+                dst=dst_id,
                 label=ra.label,
                 segments=[seg],
                 is_t_merge=ra.is_t_merge,
+                edge_kind=ekind,
             )
         )
 
@@ -435,20 +471,21 @@ def stitch_page_graphs(page_graphs: Sequence[PageGraph]) -> Tuple[StitchedGraph,
             vertex_map[v.id] = v
             G.add_node(v.id, vertex=v)
         for e in pg.edges:
-            all_edges.append(
-                EdgeRecord(
-                    src=e.src,
-                    dst=e.dst,
-                    label=e.label,
-                    segments=list(e.segments),
-                    is_t_merge=e.is_t_merge,
-                )
+            rec = EdgeRecord(
+                src=e.src,
+                dst=e.dst,
+                label=e.label,
+                segments=list(e.segments),
+                is_t_merge=e.is_t_merge,
+                edge_kind=e.edge_kind,
             )
-            if G.has_edge(e.src, e.dst):
-                # Multi-edge edge case: keep list of edges on graph attr
-                G[e.src][e.dst]["records"].append(all_edges[-1])
-            else:
-                G.add_edge(e.src, e.dst, records=[all_edges[-1]])
+            all_edges.append(rec)
+            # Only flow edges count toward connector in/out degree (so comment_link 'К стр. 2' doesn't confuse ext/int!)
+            if e.edge_kind == "flow":
+                if G.has_edge(e.src, e.dst):
+                    G[e.src][e.dst]["records"].append(rec)
+                else:
+                    G.add_edge(e.src, e.dst, records=[rec])
 
     # Identify external & internal connectors
     ext_conns: List[VertexRecord] = []
@@ -538,11 +575,16 @@ def stitch_page_graphs(page_graphs: Sequence[PageGraph]) -> Tuple[StitchedGraph,
                 is_inter_page=(ext_v.page != int_v.page),
             )
         )
-        in_edges = [e for e in all_edges if e.dst == ext_v.id]
-        out_edges = [e for e in all_edges if e.src == int_v.id]
+        in_edges = [e for e in all_edges if e.dst == ext_v.id and e.edge_kind == "flow"]
+        out_edges = [e for e in all_edges if e.src == int_v.id and e.edge_kind == "flow"]
+
+        # Prune GOST п. 4.2.6 page-reference comments ('К стр. N' / 'Из стр. N') linked strictly to these connectors
+        for e in all_edges:
+            if e.edge_kind == "comment_link" and e.src in (ext_v.id, int_v.id) and vertex_map.get(e.dst) and vertex_map[e.dst].type == "comment":
+                removed_nodes.add(e.dst)
 
         # Remove edges touching ext_v or int_v
-        all_edges = [e for e in all_edges if e.dst != ext_v.id and e.src != int_v.id]
+        all_edges = [e for e in all_edges if e.dst != ext_v.id and e.src != int_v.id and e.src != ext_v.id and e.dst != int_v.id]
 
         # Connect every predecessor of ext_v directly to every successor of int_v
         for ie in in_edges:
@@ -556,6 +598,7 @@ def stitch_page_graphs(page_graphs: Sequence[PageGraph]) -> Tuple[StitchedGraph,
                         label=stitched_label,
                         segments=stitched_segs,
                         is_t_merge=(ie.is_t_merge or oe.is_t_merge),
+                        edge_kind="flow",
                     )
                 )
         removed_nodes.add(ext_v.id)

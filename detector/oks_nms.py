@@ -18,8 +18,16 @@ CLASS_NAMES: Dict[int, str] = {
     6: "connector",
     7: "arrow",
     8: "edge_label",
+    9: "loop_start",
+    10: "loop_end",
+    11: "parallel",
+    12: "comment",
+    13: "ellipsis",
+    14: "dashed_link",
 }
 ARROW_CLASS_ID: int = 7
+DASHED_LINK_CLASS_ID: int = 14
+KEYPOINT_CLASS_IDS = (ARROW_CLASS_ID, DASHED_LINK_CLASS_ID)
 
 
 @dataclass
@@ -119,7 +127,7 @@ def hybrid_oks_nms(
                 break
             rest = order[1:]
 
-            if cid == ARROW_CLASS_ID:
+            if cid in KEYPOINT_CLASS_IDS:
                 k_best = kpts_xyv[best, :2, :2]
                 k_rest = kpts_xyv[rest, :2, :2]
                 oks = compute_arrow_oks(k_best, boxes_xyxy[best], k_rest, boxes_xyxy[rest], sigma=oks_sigma)
@@ -134,7 +142,7 @@ def hybrid_oks_nms(
 
         for k in kept:
             b = boxes_xyxy[k]
-            if cid == ARROW_CLASS_ID:
+            if cid in KEYPOINT_CLASS_IDS:
                 kp = kpts_xyv[k]
                 results.append(
                     Detection(
@@ -191,7 +199,7 @@ class FlowchartDetectorONNX:
         self,
         onnx_path: str,
         imgsz: int = 1280,
-        num_classes: int = 9,
+        num_classes: Optional[int] = None,
         num_kpts: int = 2,
         intra_op_threads: int = 0,
     ):
@@ -204,8 +212,15 @@ class FlowchartDetectorONNX:
         self.session = ort.InferenceSession(onnx_path, sess_options=opts, providers=["CPUExecutionProvider"])
         self.input_name = self.session.get_inputs()[0].name
         self.imgsz = imgsz
-        self.num_classes = num_classes
         self.num_kpts = num_kpts
+        # Auto-detect num_classes from ONNX output tensor shape (supports both 9-class v1 and 15-class full GOST!)
+        out_shape = self.session.get_outputs()[0].shape
+        if num_classes is not None:
+            self.num_classes = int(num_classes)
+        elif len(out_shape) >= 2 and isinstance(out_shape[1], int):
+            self.num_classes = int(out_shape[1]) - 4 - self.num_kpts * 3
+        else:
+            self.num_classes = len(CLASS_NAMES)
 
     def predict(
         self,

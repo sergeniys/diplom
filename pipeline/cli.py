@@ -9,6 +9,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from detector.oks_nms import KEYPOINT_CLASS_IDS
+
 from .evaluator import evaluate_dataset
 from .runner import FlowchartPipeline, load_page_images
 from .tikz_generator import compile_tikz_pdflatex
@@ -25,6 +27,12 @@ def _save_debug_overlays(pipe: FlowchartPipeline, imgs: list[np.ndarray], out_di
         6: (255, 0, 128),
         7: (255, 60, 60),
         8: (40, 160, 255),
+        9: (190, 90, 140),
+        10: (140, 70, 190),
+        11: (30, 110, 190),
+        12: (80, 150, 90),
+        13: (90, 90, 90),
+        14: (160, 120, 40),
     }
     for idx, img in enumerate(imgs, start=1):
         dets = pipe.detector.predict(img, conf_thr=pipe.conf_thr, oks_thr_arrows=0.55, use_oks_nms=True)
@@ -32,8 +40,8 @@ def _save_debug_overlays(pipe: FlowchartPipeline, imgs: list[np.ndarray], out_di
         for d in dets:
             x1, y1, x2, y2 = map(int, d.bbox_xyxy)
             col = palette.get(d.class_id, (0, 0, 0))
-            cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2 if d.class_id != 7 else 1)
-            if d.class_id == 7 and d.tail is not None and d.head is not None:
+            cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2 if d.class_id not in KEYPOINT_CLASS_IDS else 1)
+            if d.class_id in KEYPOINT_CLASS_IDS and d.tail is not None and d.head is not None:
                 tx, ty = int(d.tail[0]), int(d.tail[1])
                 hx, hy = int(d.head[0]), int(d.head[1])
                 cv2.circle(vis, (tx, ty), 7, (0, 200, 0), -1)

@@ -10,10 +10,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from .config import ARROW_CLASS_ID, CLASS_NAMES
+from .config import ARROW_CLASS_ID, CLASS_NAMES, KEYPOINT_CLASS_IDS
 from .tikz_renderer import DetectedObject
 
-# Distinct high-contrast BGR colors for all 9 classes
+# Distinct high-contrast BGR colors for all 15 GOST 19.701-90 classes
 CLASS_COLORS_BGR: Dict[int, Tuple[int, int, int]] = {
     0: (220, 110, 0),    # terminator: deep blue
     1: (180, 90, 20),    # process: steel blue
@@ -24,6 +24,12 @@ CLASS_COLORS_BGR: Dict[int, Tuple[int, int, int]] = {
     6: (180, 0, 120),    # connector: magenta
     7: (200, 130, 0),    # arrow bbox: cyan-blue
     8: (0, 180, 220),    # edge_label: gold/amber
+    9: (190, 90, 140),   # loop_start: orchid
+    10: (140, 70, 190),  # loop_end: violet
+    11: (30, 110, 190),  # parallel: burnt orange
+    12: (80, 150, 90),   # comment: sage green
+    13: (90, 90, 90),    # ellipsis: slate gray
+    14: (160, 120, 40),  # dashed_link: steel cyan
 }
 
 TAIL_COLOR_BGR = (83, 200, 0)    # bright green (#00C853)
@@ -103,27 +109,27 @@ def draw_debug_visualization(
 
     overlay = canvas[legend_h:, :]
 
-    # First draw arrow bboxes lightly so block boxes stay crisp on top
+    # First draw link bboxes (arrow & dashed_link) lightly so block boxes stay crisp on top
     for obj in objects:
-        if obj.class_id != ARROW_CLASS_ID:
+        if obj.class_id not in KEYPOINT_CLASS_IDS:
             continue
         x1 = int(round((obj.xc - obj.w * 0.5) * w))
         y1 = int(round((obj.yc - obj.h * 0.5) * h))
         x2 = int(round((obj.xc + obj.w * 0.5) * w))
         y2 = int(round((obj.yc + obj.h * 0.5) * h))
-        col = CLASS_COLORS_BGR[ARROW_CLASS_ID]
+        col = CLASS_COLORS_BGR.get(obj.class_id, (200, 130, 0))
         cv2.rectangle(overlay, (x1, y1), (x2, y2), col, 1, lineType=cv2.LINE_AA)
 
-    # Draw non-arrow boxes (0..6, 8)
+    # Draw non-link boxes (0..6, 8..13)
     for obj in objects:
-        if obj.class_id == ARROW_CLASS_ID:
+        if obj.class_id in KEYPOINT_CLASS_IDS:
             continue
         x1 = int(round((obj.xc - obj.w * 0.5) * w))
         y1 = int(round((obj.yc - obj.h * 0.5) * h))
         x2 = int(round((obj.xc + obj.w * 0.5) * w))
         y2 = int(round((obj.yc + obj.h * 0.5) * h))
-        col = CLASS_COLORS_BGR[obj.class_id]
-        thickness = 2 if obj.class_id != 8 else 2
+        col = CLASS_COLORS_BGR.get(obj.class_id, (100, 100, 100))
+        thickness = 2
         cv2.rectangle(overlay, (x1, y1), (x2, y2), col, thickness, lineType=cv2.LINE_AA)
 
         lbl = f"{obj.class_id}:{obj.class_name}"
@@ -132,9 +138,9 @@ def draw_debug_visualization(
         cv2.rectangle(overlay, (x1, ty - th - 3), (x1 + tw + 6, ty + 2), col, -1)
         cv2.putText(overlay, lbl, (x1 + 3, ty - 1), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
 
-    # Draw arrow tail (GREEN), head (RED), and dashed vector tail -> head on top
+    # Draw arrow & dashed_link tail (GREEN), head (RED), and dashed vector tail -> head on top
     for obj in objects:
-        if obj.class_id != ARROW_CLASS_ID or obj.tail is None or obj.head is None:
+        if obj.class_id not in KEYPOINT_CLASS_IDS or obj.tail is None or obj.head is None:
             continue
         tx, ty = int(round(obj.tail[0] * w)), int(round(obj.tail[1] * h))
         hx, hy = int(round(obj.head[0] * w)), int(round(obj.head[1] * h))

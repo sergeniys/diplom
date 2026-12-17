@@ -44,6 +44,7 @@ class _NodeLayout:
     id: str
     tikz_id: str
     vtype: str
+    tikz_style: str
     x_cm: float
     y_cm: float
     text_tex: str
@@ -56,6 +57,7 @@ class _EdgeLayout:
     src_tikz: str
     dst_tikz: str
     path_expr: str
+    draw_style: str
     label_tex: str
     label_pos_cmd: str
 
@@ -73,6 +75,14 @@ def _node_half_sizes_cm(vtype: str) -> Tuple[float, float]:
         return (2.15, 0.62)
     if vtype == "predefined_process":
         return (2.25, 0.62)
+    if vtype in ("loop_start", "loop_end"):
+        return (2.10, 0.58)
+    if vtype == "parallel":
+        return (2.85, 0.24)
+    if vtype == "comment":
+        return (1.85, 0.54)
+    if vtype == "ellipsis":
+        return (0.62, 0.34)
     return (2.15, 0.62)
 
 
@@ -109,10 +119,22 @@ def _resolve_overlaps_and_align(
 
     by_id = {n.id: n for n in nodes}
     for e in edges:
-        if e.src in by_id and e.dst in by_id:
+        if e.src in by_id and e.dst in by_id and e.edge_kind == "flow":
             a, b = by_id[e.src], by_id[e.dst]
             if b.y_cm < a.y_cm - 0.3 and abs(a.x_cm - b.x_cm) <= 1.45:
                 union(a.id, b.id)
+
+    # Also align horizontal LR flow rows & comment brackets cleanly along shared Y
+    for e in edges:
+        if e.src in by_id and e.dst in by_id:
+            a, b = by_id[e.src], by_id[e.dst]
+            if abs(a.y_cm - b.y_cm) <= 0.85 and abs(a.x_cm - b.x_cm) > 1.2:
+                if e.edge_kind == "comment_link" or b.vtype == "comment":
+                    b.y_cm = a.y_cm
+                elif e.edge_kind == "flow":
+                    mid_y = 0.5 * (a.y_cm + b.y_cm)
+                    a.y_cm = mid_y
+                    b.y_cm = mid_y
 
     # Also merge clusters whose mean X are within 1.1 cm (general vertical alignment)
     groups: Dict[str, List[_NodeLayout]] = {}
@@ -170,8 +192,10 @@ def _route_edges(
     edges: Sequence[EdgeRecord],
 ) -> List[_EdgeLayout]:
     """
-    Generates clean orthogonal GOST 19.701-90 TikZ paths for every edge, placing branch labels
-    directly on the FIRST outgoing segment so 'Да'/'Нет' always sit right next to the decision exit.
+    Generates clean orthogonal GOST 19.701-90 TikZ paths for every edge:
+      - Enforces п. 4.2.3 staggered merge heights (no '+' cross merges when 2+ edges enter a node).
+      - Enforces п. 4.2.4 entry from north/west and exit from south/east on flow blocks.
+      - Supports dashed_link (п. 3.3.2.3) and comment_link (п. 3.4.3 / п. 4.2.6) + LR horizontal flow (п. 4.2.1).
     """
     if not nodes_by_id:
         return []
@@ -179,11 +203,21 @@ def _route_edges(
     all_nodes = list(nodes_by_id.values())
     min_x = min(n.x_cm - n.half_w_cm for n in all_nodes)
     max_x = max(n.x_cm + n.half_w_cm for n in all_nodes)
+    max_y = max(n.y_cm + n.half_h_cm for n in all_nodes)
 
     left_channel_x = min_x - 1.15
     right_channel_x = max_x + 1.15
+    top_channel_y = max_y + 1.05
     left_loops = 0
     right_loops = 0
+    top_loops = 0
+    merge_count_by_dst: Dict[str, int] = {}
+
+    def next_merge_y(dn: _NodeLayout) -> float:
+        idx = merge_count_by_dst.get(dn.id, 0)
+        merge_count_by_dst[dn.id] = idx + 1
+        # GOST п. 4.2.3: stagger merge points by 0.34 cm so incoming lines never form a '+' cross!
+        return dn.y_cm + dn.half_h_cm + 0.36 + 0.34 * idx
 
     out: List[_EdgeLayout] = []
     for e in edges:
@@ -198,11 +232,36 @@ def _route_edges(
         dx = dn.x_cm - sn.x_cm
         dy = dn.y_cm - sn.y_cm  # negative = downward in TikZ coords
 
-        if dy < -0.25:
+        # Case 1: Comment callout (п. 3.4.3) — crisp straight dashed line to '[' or ']' bracket
+        if e.edge_kind == "comment_link" or dn.vtype == "comment":
+            if dn.x_cm >= sn.x_cm:
+                dn.tikz_style = "comment_right"
+                path_expr = f"({sn.tikz_id}.east) -- ({dn.tikz_id}.west)"
+            else:
+                dn.tikz_style = "comment_left"
+                path_expr = f"({sn.tikz_id}.west) -- ({dn.tikz_id}.east)"
+            out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, "dashed_line", "", ""))
+            continue
+
+        draw_style = "dashed_arrow" if e.edge_kind == "dashed" else "flow"
+
+        if e.edge_kind == "dashed":
+            # Alternative dashed link (п. 3.3.2.3) routed cleanly via outer right channel
+            ch_x = right_channel_x + 0.70 * right_loops
+            right_loops += 1
+            path_expr = (
+                f"({sn.tikz_id}.east) -- ({ch_x:.2f}, {sn.y_cm:.2f}) "
+                f"-- ({ch_x:.2f}, {dn.y_cm:.2f}) -- ({dn.tikz_id}.east)"
+            )
+            out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, draw_style, "", ""))
+            continue
+
+        if dy < -0.35:
             # Downward edge
             if abs(dx) < 0.55:
                 blocked = any(
                     other.id not in (sn.id, dn.id)
+                    and other.vtype != "comment"
                     and abs(other.x_cm - sn.x_cm) < other.half_w_cm + 0.4
                     and dn.y_cm < other.y_cm < sn.y_cm
                     for other in all_nodes
@@ -212,7 +271,7 @@ def _route_edges(
                 else:
                     ch_x = right_channel_x + 0.75 * right_loops
                     right_loops += 1
-                    entry_y = dn.y_cm + dn.half_h_cm + 0.45
+                    entry_y = next_merge_y(dn)
                     path_expr = (
                         f"({sn.tikz_id}.east) --{lbl_inline_above} ({ch_x:.2f}, {sn.y_cm:.2f}) "
                         f"-- ({ch_x:.2f}, {entry_y:.2f}) -- ({dn.x_cm:.2f}, {entry_y:.2f}) -- ({dn.tikz_id}.north)"
@@ -223,21 +282,36 @@ def _route_edges(
                     f"({sn.tikz_id}.{side}) --{lbl_inline_above} ({dn.x_cm:.2f}, {sn.y_cm:.2f}) "
                     f"-- ({dn.tikz_id}.north)"
                 )
+            elif sn.vtype == "parallel":
+                # Drop cleanly from parallel fork bar to branch column
+                mid_y = sn.y_cm - sn.half_h_cm - 0.35
+                path_expr = (
+                    f"({sn.tikz_id}.south) -- ({sn.x_cm:.2f}, {mid_y:.2f}) "
+                    f"-- ({dn.x_cm:.2f}, {mid_y:.2f}) -- ({dn.tikz_id}.north)"
+                )
             else:
-                entry_y = dn.y_cm + dn.half_h_cm + 0.45
+                # Merging into lower node (GOST п. 4.2.3 staggered merge height & п. 4.2.4 entry via north/west)
+                entry_y = next_merge_y(dn)
                 if entry_y < sn.y_cm - sn.half_h_cm - 0.1:
                     path_expr = (
                         f"({sn.tikz_id}.south) --{lbl_inline_right} ({sn.x_cm:.2f}, {entry_y:.2f}) "
                         f"-- ({dn.x_cm:.2f}, {entry_y:.2f}) -- ({dn.tikz_id}.north)"
                     )
                 else:
-                    path_expr = f"({sn.tikz_id}.south) |- ({dn.tikz_id}.{'west' if dx > 0 else 'east'})"
-        elif dy > 0.25:
+                    # Strictly enter .north (or .west if to the right) — never .east per GOST п. 4.2.4!
+                    if dx > 0:
+                        path_expr = f"({sn.tikz_id}.south) |- ({dn.tikz_id}.west)"
+                    else:
+                        path_expr = (
+                            f"({sn.tikz_id}.south) -- ({sn.x_cm:.2f}, {entry_y:.2f}) "
+                            f"-- ({dn.x_cm:.2f}, {entry_y:.2f}) -- ({dn.tikz_id}.north)"
+                        )
+        elif dy > 0.35:
             # Backward loop edge (goes UP): route cleanly through dedicated outer left channel
             ch_x = left_channel_x - 0.75 * left_loops
             left_loops += 1
             exit_y = sn.y_cm - sn.half_h_cm - 0.45
-            entry_y = dn.y_cm + dn.half_h_cm + 0.45
+            entry_y = next_merge_y(dn)
             if sn.vtype == "decision":
                 path_expr = (
                     f"({sn.tikz_id}.west) --{lbl_inline_above} ({ch_x:.2f}, {sn.y_cm:.2f}) "
@@ -250,20 +324,19 @@ def _route_edges(
                     f"-- ({dn.x_cm:.2f}, {entry_y:.2f}) -- ({dn.tikz_id}.north)"
                 )
         else:
+            # Horizontal edge on same row (GOST п. 4.2.1 Left-to-Right flow or LR loop-back!)
             if dx >= 0:
                 path_expr = f"({sn.tikz_id}.east) --{lbl_inline_above} ({dn.tikz_id}.west)"
             else:
-                path_expr = f"({sn.tikz_id}.west) --{lbl_inline_above} ({dn.tikz_id}.east)"
+                # Backward leftward loop in LR flow -> route cleanly ABOVE the row via top channel!
+                ch_y = top_channel_y + 0.65 * top_loops
+                top_loops += 1
+                path_expr = (
+                    f"({sn.tikz_id}.north) -- ({sn.x_cm:.2f}, {ch_y:.2f}) "
+                    f"-- ({dn.x_cm:.2f}, {ch_y:.2f}) -- ({dn.tikz_id}.north)"
+                )
 
-        out.append(
-            _EdgeLayout(
-                src_tikz=sn.tikz_id,
-                dst_tikz=dn.tikz_id,
-                path_expr=path_expr,
-                label_tex="",
-                label_pos_cmd="",
-            )
-        )
+        out.append(_EdgeLayout(sn.tikz_id, dn.tikz_id, path_expr, draw_style, "", ""))
 
     return out
 
@@ -349,8 +422,97 @@ _GOST_TIKZ_TEMPLATE = jinja2.Template(
     minimum size=0.85cm,
     inner sep=1.5pt
   },
+  loop_start/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={north west, north east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width=3.8cm,
+    minimum height=1.05cm,
+    inner xsep=8pt
+  },
+  loop_end/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={south west, south east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width=3.8cm,
+    minimum height=1.05cm,
+    inner xsep=8pt
+  },
+  parallel/.style={
+    draw=none,
+    fill=none,
+    minimum width=5.6cm,
+    minimum height=0.36cm,
+    inner sep=0pt,
+    path picture={
+      \draw[black, line width=1.0pt]
+        ([yshift=-1.2pt]path picture bounding box.north west) -- ([yshift=-1.2pt]path picture bounding box.north east);
+      \draw[black, line width=1.0pt]
+        ([yshift=1.2pt]path picture bounding box.south west) -- ([yshift=1.2pt]path picture bounding box.south east);
+    }
+  },
+  comment_right/.style={
+    draw=none,
+    fill=white,
+    align=left,
+    font=\footnotesize,
+    minimum width=3.1cm,
+    minimum height=0.90cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=9pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=0.8pt]path picture bounding box.south west) --
+        ([xshift=9pt, yshift=0.8pt]path picture bounding box.south west);
+    }
+  },
+  comment_left/.style={
+    draw=none,
+    fill=white,
+    align=right,
+    font=\footnotesize,
+    minimum width=3.1cm,
+    minimum height=0.90cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=-9pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=0.8pt]path picture bounding box.south east) --
+        ([xshift=-9pt, yshift=0.8pt]path picture bounding box.south east);
+    }
+  },
+  ellipsis/.style={
+    draw=none,
+    fill=white,
+    align=center,
+    font=\bfseries\normalsize,
+    minimum width=1.0cm,
+    minimum height=0.50cm,
+    inner sep=2pt
+  },
   flow/.style={
     draw=black,
+    line width=0.85pt,
+    -{Stealth[length=2.8mm,width=2.0mm]}
+  },
+  dashed_line/.style={
+    draw=black,
+    dashed,
+    dash pattern=on 4pt off 3pt,
+    line width=0.85pt
+  },
+  dashed_arrow/.style={
+    draw=black,
+    dashed,
+    dash pattern=on 4pt off 3pt,
     line width=0.85pt,
     -{Stealth[length=2.8mm,width=2.0mm]}
   },
@@ -367,10 +529,10 @@ _GOST_TIKZ_TEMPLATE = jinja2.Template(
 {% for page in pages %}
 \begin{tikzpicture}[x=1cm, y=1cm]
   % --- Page {{ page.title }} ---
-{% for n in page.nodes %}  \node[{{ n.vtype }}] ({{ n.tikz_id }}) at ({{ "%.2f"|format(n.x_cm) }}, {{ "%.2f"|format(n.y_cm) }}) {% raw %}{{% endraw %}{{ n.text_tex }}{% raw %}}{% endraw %};
+{% for n in page.nodes %}  \node[{{ n.tikz_style }}] ({{ n.tikz_id }}) at ({{ "%.2f"|format(n.x_cm) }}, {{ "%.2f"|format(n.y_cm) }}) {% raw %}{{% endraw %}{{ n.text_tex }}{% raw %}}{% endraw %};
 {% endfor %}
-{% for e in page.edges %}{% if e.label_tex %}  \draw[flow] {{ e.path_expr }} node[edgelbl, {{ e.label_pos_cmd }}] {% raw %}{{% endraw %}{{ e.label_tex }}{% raw %}}{% endraw %};
-{% else %}  \draw[flow] {{ e.path_expr }};
+{% for e in page.edges %}{% if e.label_tex %}  \draw[{{ e.draw_style }}] {{ e.path_expr }} node[edgelbl, {{ e.label_pos_cmd }}] {% raw %}{{% endraw %}{{ e.label_tex }}{% raw %}}{% endraw %};
+{% else %}  \draw[{{ e.draw_style }}] {{ e.path_expr }};
 {% endif %}{% endfor %}
 \end{tikzpicture}
 {% endfor %}
@@ -393,14 +555,17 @@ def _build_page_layout(
         x_cm = xc * canvas_w_cm
         y_cm = (1.0 - yc) * canvas_h_cm
         max_chars = 6 if v.type == "connector" else (16 if v.type == "decision" else 20)
+        t_style = "comment_right" if v.type == "comment" else v.type
+        t_tex = "" if v.type == "parallel" else (r"\dots" if v.type == "ellipsis" else format_tikz_text(v.text, max_line_chars=max_chars))
         nodes.append(
             _NodeLayout(
                 id=v.id,
                 tikz_id=f"n{idx}",
                 vtype=v.type,
+                tikz_style=t_style,
                 x_cm=x_cm,
                 y_cm=y_cm,
-                text_tex=format_tikz_text(v.text, max_line_chars=max_chars),
+                text_tex=t_tex,
                 half_w_cm=hw,
                 half_h_cm=hh,
             )
@@ -464,14 +629,17 @@ def generate_stitched_tikz(
         x_cm = xc * w_cm
         y_cm = page_top_y.get(v.page, 0.0) - yc * p_h
         max_chars = 6 if v.type == "connector" else (16 if v.type == "decision" else 20)
+        t_style = "comment_right" if v.type == "comment" else v.type
+        t_tex = "" if v.type == "parallel" else (r"\dots" if v.type == "ellipsis" else format_tikz_text(v.text, max_line_chars=max_chars))
         nodes.append(
             _NodeLayout(
                 id=v.id,
                 tikz_id=f"n{idx}",
                 vtype=v.type,
+                tikz_style=t_style,
                 x_cm=x_cm,
                 y_cm=y_cm,
-                text_tex=format_tikz_text(v.text, max_line_chars=max_chars),
+                text_tex=t_tex,
                 half_w_cm=hw,
                 half_h_cm=hh,
             )

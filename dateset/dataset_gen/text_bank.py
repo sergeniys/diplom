@@ -290,6 +290,47 @@ TEXT_DOMAINS: Dict[str, Dict[str, List[str]]] = {
 START_TEXTS: Tuple[str, ...] = ("Начало", "Пуск", "Вход")
 END_TEXTS: Tuple[str, ...] = ("Конец", "Останов", "Выход")
 
+# GOST п. 3.2.2.6 Loop Boundary pairs: (loop_start_text, loop_end_text)
+LOOP_BOUNDARY_PAIRS: Tuple[Tuple[str, str], ...] = (
+    ("Цикл i := 1..n", "Цикл i"),
+    ("Цикл k := 0..m-1", "Цикл k"),
+    ("Цикл A: idx < len", "Цикл A"),
+    ("Цикл B: err > eps", "Цикл B"),
+    ("Цикл j := 1, n, 2", "Конец j"),
+    ("Цикл C: step <= N", "Цикл C"),
+    ("Цикл row := 0..H-1", "Цикл row"),
+    ("Цикл retry := 1..3", "Конец retry"),
+    ("Цикл p := 1..cnt", "Цикл p"),
+)
+
+# GOST п. 3.4.3 / п. 4.1.4 Algorithm comments
+COMMENT_TEXTS: Tuple[str, ...] = (
+    "Точность eps = 1e-6",
+    "См. табл. 2.1",
+    "Проверка границ [0..n-1]",
+    "Инвариант: sum >= 0",
+    "Сложность O(n log n)",
+    "Повтор при сбое CRC",
+    "Таймаут 500 мс",
+    "Буфер размера 4 КБ",
+    "Округление до 0.01%",
+    "Защита от деления на 0",
+    "Кодировка UTF-8",
+    "Ввод с контролем типа",
+    "См. модуль utils.py",
+    "Параллельный пул потоков",
+)
+
+# GOST п. 4.3.1.1-4.3.1.2 Multi-way switch / 3-way comparison headers & labels
+SWITCH_3WAY_CASES: Tuple[Tuple[str, Tuple[str, str, str]], ...] = (
+    ("Сравнить A, B", ("A < B", "A = B", "A > B")),
+    ("Знак числа x", ("x < 0", "x = 0", "x > 0")),
+    ("Код ответа code", ("200", "404", "500")),
+    ("Режим mode_id", ("1", "2", "3")),
+    ("Сравнить key, mid", ("<", "=", ">")),
+    ("Статус узла st", ("0", "1", "2")),
+)
+
 # LaTeX special character escape table for T2A text mode
 _LATEX_ESCAPES: Dict[str, str] = {
     "\\": r"\textbackslash{}",
@@ -317,6 +358,10 @@ def format_node_tex(raw_text: str, gost_type: str) -> str:
     Wraps long raw text onto 1-2 short lines for TikZ node rendering and deterministically
     escapes all LaTeX special characters. Raw text in graph.json remains untouched.
     """
+    if gost_type == "parallel":
+        return ""
+    if gost_type == "ellipsis":
+        return r"\dots"
     if gost_type == "connector":
         return escape_latex(raw_text.strip())
 
@@ -328,6 +373,9 @@ def format_node_tex(raw_text: str, gost_type: str) -> str:
         "terminator": 14,
         "predefined_process": 16,
         "process": 19,
+        "loop_start": 17,
+        "loop_end": 17,
+        "comment": 18,
     }
     max_w = max_width_map.get(gost_type, 18)
 

@@ -1,4 +1,4 @@
-"""Core configuration, 9-class detector vocabulary, domain randomization styles, and homoglyph tables."""
+"""Core configuration, full 15-class GOST 19.701-90 Program Flowchart vocabulary, styles, and homoglyph tables."""
 
 from __future__ import annotations
 
@@ -6,22 +6,30 @@ import random
 from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional, Tuple
 
-# Exact 9-class detector vocabulary C_det from main.tex
+# Full 15-class GOST 19.701-90 (ISO 5807-85) "Program Flowchart" detector vocabulary C_det
+# Covers ALL 13 symbols marked '+' in Section 5 ("Схема программы") + edge_label (4.3.1.2)
+# and distinguishes loop_start / loop_end (3.2.2.6) for unambiguous loop structure.
 CLASS_NAMES: Dict[int, str] = {
-    0: "terminator",
-    1: "process",
-    2: "decision",
-    3: "data",
-    4: "preparation",
-    5: "predefined_process",
-    6: "connector",
-    7: "arrow",
-    8: "edge_label",
+    0: "terminator",          # п. 3.4.2 Терминатор
+    1: "process",             # п. 3.2.1.1 Процесс
+    2: "decision",            # п. 3.2.2.4 Решение
+    3: "data",                # п. 3.1.1.1 Данные
+    4: "preparation",         # п. 3.2.2.3 Подготовка
+    5: "predefined_process",  # п. 3.2.2.1 Предопределенный процесс
+    6: "connector",           # п. 3.4.1 Соединитель
+    7: "arrow",               # п. 3.3.1.1 / 4.2.1 Линия потока (с наконечником или без на станд. направлении)
+    8: "edge_label",          # п. 4.3.1.2 Подпись ветвления
+    9: "loop_start",          # п. 3.2.2.6 Граница цикла (начало)
+    10: "loop_end",           # п. 3.2.2.6 Граница цикла (конец)
+    11: "parallel",           # п. 3.2.2.5 Параллельные действия (===)
+    12: "comment",            # п. 3.4.3 / 4.2.6 Комментарий ([)
+    13: "ellipsis",           # п. 3.4.4 Пропуск (...)
+    14: "dashed_link",        # п. 3.3.2.3 / 3.4.3 Пунктирная линия / выноска комментария (keypoints v=2)
 }
 
 NAME_TO_ID: Dict[str, int] = {name: cid for cid, name in CLASS_NAMES.items()}
 
-# 7 GOST 19.701-90 vertex types T_GOST
+# All 12 GOST 19.701-90 Program Flowchart vertex types T_GOST
 GOST_NODE_CLASSES: Tuple[str, ...] = (
     "terminator",
     "process",
@@ -30,10 +38,17 @@ GOST_NODE_CLASSES: Tuple[str, ...] = (
     "preparation",
     "predefined_process",
     "connector",
+    "loop_start",
+    "loop_end",
+    "parallel",
+    "comment",
+    "ellipsis",
 )
 
 ARROW_CLASS_ID: int = 7
 EDGE_LABEL_CLASS_ID: int = 8
+DASHED_LINK_CLASS_ID: int = 14
+KEYPOINT_CLASS_IDS: Tuple[int, ...] = (ARROW_CLASS_ID, DASHED_LINK_CLASS_ID)
 
 # All 9 Cyrillic-capable LaTeX font profiles verified with MiKTeX pdflatex + T2A
 FONT_PROFILES: Dict[str, Dict[str, str]] = {
@@ -140,6 +155,10 @@ class StyleConfig:
     false_label: str = "Нет"
     fill_color: str = "white"
     dpi: int = 220
+    # GOST п. 4.2.1: standard flow (top-to-bottom / left-to-right) may omit arrowheads!
+    omit_standard_arrows: bool = False
+    # GOST п. 4.2.1: flow direction ("TD" = top-down, "LR" = left-to-right)
+    flow_direction: str = "TD"
 
     @property
     def arrow_tikz_spec(self) -> str:
@@ -161,6 +180,8 @@ def sample_style(
     branch_labels: Optional[Tuple[str, str]] = None,
     line_width_pt: Optional[float] = None,
     dpi: Optional[int] = None,
+    omit_standard_arrows: Optional[bool] = None,
+    flow_direction: str = "TD",
 ) -> StyleConfig:
     """Samples a coherent randomized visual style for a single document."""
     fkey = font_key if font_key in FONT_PROFILES else rng.choice(list(FONT_PROFILES.keys()))
@@ -188,6 +209,7 @@ def sample_style(
     dx_gap_cm = round(rng.uniform(1.35, 1.70) * w_scale, 2)
     fill_color = "white" if rng.random() < 0.88 else rng.choice(["black!2", "black!3"])
     chosen_dpi = dpi if dpi is not None else rng.randint(200, 240)
+    omit_std = omit_standard_arrows if omit_standard_arrows is not None else (rng.random() < 0.42)
 
     return StyleConfig(
         font_key=fkey,
@@ -205,4 +227,6 @@ def sample_style(
         false_label=f_lbl,
         fill_color=fill_color,
         dpi=chosen_dpi,
+        omit_standard_arrows=omit_std,
+        flow_direction=flow_direction,
     )

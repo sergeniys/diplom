@@ -18,7 +18,13 @@ try:
 except ImportError:
     import fitz as pymupdf  # type: ignore
 
-from .config import ARROW_CLASS_ID, EDGE_LABEL_CLASS_ID, NAME_TO_ID, StyleConfig
+from .config import (
+    ARROW_CLASS_ID,
+    DASHED_LINK_CLASS_ID,
+    EDGE_LABEL_CLASS_ID,
+    NAME_TO_ID,
+    StyleConfig,
+)
 from .graph_gen import DocumentSpec, EdgeSpec, NodeSpec, PageSpec, get_node_half_sizes
 from .text_bank import escape_latex, format_node_tex
 
@@ -137,7 +143,97 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     inner sep=1.5pt,
     font=\footnotesize
   },
+  loop_start/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={north west, north east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width={{ "%.2f"|format(3.8 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(1.04 * height_scale) }}cm,
+    inner xsep=8pt
+  },
+  loop_end/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={south west, south east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width={{ "%.2f"|format(3.8 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(1.04 * height_scale) }}cm,
+    inner xsep=8pt
+  },
+  parallel/.style={
+    draw=none,
+    fill=none,
+    minimum width={{ "%.2f"|format(5.6 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(0.36 * height_scale) }}cm,
+    inner sep=0pt,
+    path picture={
+      \draw[black, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
+        ([yshift=-1.2pt]path picture bounding box.north west) -- ([yshift=-1.2pt]path picture bounding box.north east);
+      \draw[black, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
+        ([yshift=1.2pt]path picture bounding box.south west) -- ([yshift=1.2pt]path picture bounding box.south east);
+    }
+  },
+  comment_right/.style={
+    draw=none,
+    fill={{ fill_color }},
+    align=left,
+    font=\footnotesize,
+    minimum width={{ "%.2f"|format(3.1 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(0.92 * height_scale) }}cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width={{ line_width_pt }}pt]
+        ([xshift=9pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=0.8pt]path picture bounding box.south west) --
+        ([xshift=9pt, yshift=0.8pt]path picture bounding box.south west);
+    }
+  },
+  comment_left/.style={
+    draw=none,
+    fill={{ fill_color }},
+    align=right,
+    font=\footnotesize,
+    minimum width={{ "%.2f"|format(3.1 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(0.92 * height_scale) }}cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width={{ line_width_pt }}pt]
+        ([xshift=-9pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=0.8pt]path picture bounding box.south east) --
+        ([xshift=-9pt, yshift=0.8pt]path picture bounding box.south east);
+    }
+  },
+  ellipsis/.style={
+    draw=none,
+    fill={{ fill_color }},
+    align=center,
+    font=\bfseries\normalsize,
+    minimum width={{ "%.2f"|format(1.05 * width_scale) }}cm,
+    minimum height={{ "%.2f"|format(0.54 * height_scale) }}cm,
+    inner sep=2pt
+  },
   flow_arrow/.style={
+    {{ arrow_tikz_spec }},
+    line width={{ line_width_pt }}pt
+  },
+  flow_line_std/.style={
+    line width={{ line_width_pt }}pt
+  },
+  dashed_line/.style={
+    dashed,
+    dash pattern=on 4pt off 3pt,
+    line width={{ line_width_pt }}pt
+  },
+  dashed_arrow/.style={
+    dashed,
+    dash pattern=on 4pt off 3pt,
     {{ arrow_tikz_spec }},
     line width={{ line_width_pt }}pt
   },
@@ -150,11 +246,11 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
 
 \begin{document}
 \begin{tikzpicture}
-  % --- Nodes (GOST 19.701-90) ---
+  % --- Nodes (Full GOST 19.701-90 Program Flowchart) ---
 {% for n in nodes %}{% if bbox_log_name %}  \begin{scope}[local bounding box=nbox_{{ n.id }}]
-    \node[{{ n.gost_type }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
+    \node[{{ n.tikz_style }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
   \end{scope}
-{% else %}  \node[{{ n.gost_type }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
+{% else %}  \node[{{ n.tikz_style }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
 {% endif %}{% endfor %}
   % --- Edges & Branch Labels ---
 {% for cmd in edge_commands %}  {{ cmd }}
@@ -168,7 +264,7 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   \pgfmathsetmacro{\basew}{\raww + 2*{{ margin_pt }}}
   \pgfmathsetmacro{\baseh}{\rawh + 2*{{ margin_pt }}}
   \pgfmathsetmacro{\targetw}{max(\basew, \baseh / 1.48)}
-  \pgfmathsetmacro{\targeth}{max(\baseh, \basew * 0.72)}
+  \pgfmathsetmacro{\targeth}{max(\baseh, \basew * 0.48)}
   \pgfmathsetmacro{\padx}{(\targetw - \raww) * 0.5}
   \pgfmathsetmacro{\pady}{(\targeth - \rawh) * 0.5}
   \path ([xshift=-\padx pt, yshift=-\pady pt]current bounding box.south west)
@@ -182,7 +278,7 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   \path (nbox_{{ n.id }}.north east); \pgfgetlastxy{\nX}{\nY}
   \immediate\write\bboxfile{NODE,{{ n.id }},{{ n.gost_type }},\nx,\ny,\nX,\nY}
 {% endfor %}{% for ae in arrow_logs %}{% for pt_name in ae.point_names %}  \path ({{ pt_name }}); \pgfgetlastxy{\ax}{\ay}
-  \immediate\write\bboxfile{ARROW_PT,{{ ae.edge_id }},{{ loop.index0 }},\ax,\ay}
+  \immediate\write\bboxfile{ARROW_PT,{{ ae.edge_id }},{{ ae.class_id }},{{ loop.index0 }},\ax,\ay}
 {% endfor %}{% endfor %}{% for le in label_logs %}  \path ({{ le.node_name }}.south west); \pgfgetlastxy{\lx}{\ly}
   \path ({{ le.node_name }}.north east); \pgfgetlastxy{\lX}{\lY}
   \immediate\write\bboxfile{LABEL,{{ le.edge_id }},\lx,\ly,\lX,\lY}
@@ -216,7 +312,12 @@ def _build_edge_tikz_commands(
         eid = e.id
         pts: List[str] = []
 
-        if e.boundary == "page_entry" and e.target:
+        if e.routing in ("waypoints", "comb_branch") and len(e.waypoints) >= 2:
+            for k, (wx, wy) in enumerate(e.waypoints):
+                cmds.append(f"\\coordinate ({eid}_p{k}) at ({wx:.3f}, {wy:.3f});")
+                pts.append(f"{eid}_p{k}")
+
+        elif e.boundary == "page_entry" and e.target:
             cmds.append(f"\\coordinate ({eid}_p0) at ($({e.target}.north)+(0, {1.45 * style.height_scale:.3f})$);")
             cmds.append(f"\\coordinate ({eid}_p1) at ({e.target}.north);")
             pts = [f"{eid}_p0", f"{eid}_p1"]
@@ -302,14 +403,28 @@ def _build_edge_tikz_commands(
             continue
 
         path_expr = " -- ".join(f"({p})" for p in pts)
-        cmds.append(f"\\draw[flow_arrow] {path_expr};")
-        arrow_logs.append({"edge_id": eid, "point_names": pts})
+        if e.edge_kind == "comment_link":
+            draw_style = "dashed_line"
+            edge_cid = DASHED_LINK_CLASS_ID
+        elif e.edge_kind == "dashed":
+            draw_style = "dashed_line" if e.omit_arrowhead else "dashed_arrow"
+            edge_cid = DASHED_LINK_CLASS_ID
+        else:
+            draw_style = "flow_line_std" if e.omit_arrowhead else "flow_arrow"
+            edge_cid = ARROW_CLASS_ID
+        cmds.append(f"\\draw[{draw_style}] {path_expr};")
+        arrow_logs.append({"edge_id": eid, "class_id": edge_cid, "point_names": pts})
 
         # Place branch label (edge_label, class 8) cleanly near decision exit
         if e.label:
             lbl_tex = escape_latex(e.label)
             lbl_node = f"elbl_{eid}"
-            if e.source_port == "south":
+            if e.label_xy is not None:
+                cmds.append(
+                    f"\\node[edge_lbl, anchor=west] ({lbl_node}) "
+                    f"at ({e.label_xy[0]:.3f}, {e.label_xy[1]:.3f}) {{{lbl_tex}}};"
+                )
+            elif e.source_port == "south":
                 cmds.append(
                     f"\\node[edge_lbl, anchor=west] ({lbl_node}) "
                     f"at ($({eid}_p0)!0.30!({eid}_p1)+(0.14, 0)$) {{{lbl_tex}}};"
@@ -345,6 +460,9 @@ def render_page_tex(
         {
             "id": n.id,
             "gost_type": n.gost_type,
+            "tikz_style": (
+                f"comment_{n.comment_side}" if n.gost_type == "comment" else n.gost_type
+            ),
             "x": n.x,
             "y": n.y,
             "tex_text": format_node_tex(n.text, n.gost_type),
@@ -387,8 +505,15 @@ def render_stitched_tex(doc: DocumentSpec) -> str:
         contracted_ids.add(cp.int_node_id)
         ext_to_int[cp.ext_node_id] = cp.int_node_id
 
+    # Also exclude page-reference comments ('К стр. N' / 'Из стр. N') attached to contracted connectors
+    for p in doc.pages:
+        for n in p.nodes:
+            if n.role == "page_ref_comment":
+                contracted_ids.add(n.id)
+
     # Stack pages vertically without overlapping y ranges
     stacked_nodes: List[NodeSpec] = []
+    page_y_shifts: Dict[int, float] = {}
     y_shift = 0.0
     for p_idx, page in enumerate(doc.pages):
         kept = [n for n in page.nodes if n.id not in contracted_ids]
@@ -397,6 +522,7 @@ def render_stitched_tex(doc: DocumentSpec) -> str:
         if p_idx > 0:
             max_y_curr = max(n.y + get_node_half_sizes(n.gost_type, style)[1] for n in kept)
             y_shift = prev_min_y - style.dy_cm - max_y_curr
+        page_y_shifts[page.page_num] = y_shift
         for n in kept:
             stacked_nodes.append(
                 NodeSpec(
@@ -406,6 +532,7 @@ def render_stitched_tex(doc: DocumentSpec) -> str:
                     x=n.x,
                     y=round(n.y + y_shift, 3),
                     page=1,
+                    comment_side=n.comment_side,
                 )
             )
         prev_min_y = min(n.y + y_shift - get_node_half_sizes(n.gost_type, style)[1] for n in kept)
@@ -414,7 +541,7 @@ def render_stitched_tex(doc: DocumentSpec) -> str:
     all_edges: List[EdgeSpec] = [e for p in doc.pages for e in p.edges]
     out_from_int: Dict[str, List[EdgeSpec]] = {}
     for e in all_edges:
-        if e.source in contracted_ids:
+        if e.source in contracted_ids and e.edge_kind == "flow":
             out_from_int.setdefault(e.source, []).append(e)
 
     exit_to_entry = {bb.exit_edge_id: bb.entry_edge_id for bb in doc.borderless_breaks}
@@ -466,12 +593,17 @@ def render_stitched_tex(doc: DocumentSpec) -> str:
                 idx_ctr += 1
             continue
         if e.source in node_map and e.target in node_map:
+            y_sh = page_y_shifts.get(e.page, 0.0)
+            shifted_wp = [(wx, round(wy + y_sh, 3)) for wx, wy in e.waypoints] if e.waypoints else []
+            shifted_lxy = (e.label_xy[0], round(e.label_xy[1] + y_sh, 3)) if e.label_xy else None
             stitched_edges.append(
                 EdgeSpec(
                     id=f"se{idx_ctr}", source=e.source, target=e.target,
                     label=e.label, routing=e.routing,
                     source_port=e.source_port, target_port=e.target_port,
                     dx=e.dx, dy=e.dy, is_t_merge=e.is_t_merge,
+                    waypoints=shifted_wp, edge_kind=e.edge_kind,
+                    omit_arrowhead=e.omit_arrowhead, label_xy=shifted_lxy,
                 )
             )
             idx_ctr += 1
@@ -529,6 +661,7 @@ def compile_and_rasterize_page(
         canvas_pt: Optional[Tuple[float, float, float, float]] = None
         node_raw: List[Tuple[str, str, float, float, float, float]] = []
         arrow_pts_raw: Dict[str, List[Tuple[int, float, float]]] = {}
+        arrow_cid_map: Dict[str, int] = {}
         label_raw: List[Tuple[str, float, float, float, float]] = []
 
         for line in bbox_path.read_text(encoding="utf-8").splitlines():
@@ -544,10 +677,18 @@ def compile_and_rasterize_page(
                 nid, gtype = parts[1], parts[2]
                 x1, y1, x2, y2 = (_parse_pt(parts[i]) for i in range(3, 7))
                 node_raw.append((nid, gtype, min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+            elif tag == "ARROW_PT" and len(parts) == 6:
+                eid = parts[1]
+                ecid = int(parts[2])
+                pidx = int(parts[3])
+                px, py = _parse_pt(parts[4]), _parse_pt(parts[5])
+                arrow_cid_map[eid] = ecid
+                arrow_pts_raw.setdefault(eid, []).append((pidx, px, py))
             elif tag == "ARROW_PT" and len(parts) == 5:
                 eid = parts[1]
                 pidx = int(parts[2])
                 px, py = _parse_pt(parts[3]), _parse_pt(parts[4])
+                arrow_cid_map[eid] = ARROW_CLASS_ID
                 arrow_pts_raw.setdefault(eid, []).append((pidx, px, py))
             elif tag == "LABEL" and len(parts) == 6:
                 eid = parts[1]
@@ -636,10 +777,12 @@ def compile_and_rasterize_page(
             tail_pt = norm_poly[0]
             head_pt = norm_poly[-1]
 
+            ecid = arrow_cid_map.get(eid, ARROW_CLASS_ID)
+            ename = "dashed_link" if ecid == DASHED_LINK_CLASS_ID else "arrow"
             objects.append(
                 DetectedObject(
-                    class_id=ARROW_CLASS_ID,
-                    class_name="arrow",
+                    class_id=ecid,
+                    class_name=ename,
                     xc=xc,
                     yc=yc,
                     w=bw,

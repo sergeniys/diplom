@@ -19,7 +19,7 @@ import yaml
 from tqdm import tqdm
 
 from .augmenter import augment_rendered_page
-from .config import ARROW_CLASS_ID, CLASS_NAMES, sample_style
+from .config import ARROW_CLASS_ID, CLASS_NAMES, KEYPOINT_CLASS_IDS, sample_style
 from .graph_gen import ProceduralAlgorithmGenerator, build_ground_truth_graphs
 from .tikz_renderer import DetectedObject, compile_and_rasterize_page, render_stitched_tex
 from .validator import validate_dataset
@@ -53,6 +53,7 @@ class DocJob:
     force_homoglyph: bool = False
     cross_script_mismatch: bool = False
     aug_preset: Optional[str] = None
+    omit_standard_arrows: Optional[bool] = None
     scenario_tag: str = "random"
     scenario_desc: str = ""
 
@@ -60,7 +61,7 @@ class DocJob:
 def _format_yolo_pose_line(obj: DetectedObject) -> str:
     """Formats one object in strict YOLO11-Pose 11-column format."""
     base = f"{obj.class_id} {obj.xc:.6f} {obj.yc:.6f} {obj.w:.6f} {obj.h:.6f}"
-    if obj.class_id == ARROW_CLASS_ID and obj.tail is not None and obj.head is not None:
+    if obj.class_id in KEYPOINT_CLASS_IDS and obj.tail is not None and obj.head is not None:
         return f"{base} {obj.tail[0]:.6f} {obj.tail[1]:.6f} 2 {obj.head[0]:.6f} {obj.head[1]:.6f} 2"
     return f"{base} 0 0 0 0 0 0"
 
@@ -98,6 +99,8 @@ def _execute_doc_job(job: DocJob) -> Tuple[bool, Optional[Dict[str, Any]], str]:
             arrow_style_key=job.arrow_style_key,
             branch_labels=job.branch_labels,
             line_width_pt=job.line_width_pt,
+            omit_standard_arrows=job.omit_standard_arrows,
+            flow_direction=("LR" if job.layout_mode == "single_lr" else "TD"),
         )
         gen = ProceduralAlgorithmGenerator(rng)
         doc = gen.generate_document(
@@ -307,6 +310,24 @@ def build_demo_jobs(output_dir: str, seed: int) -> List[DocJob]:
              font_key="cmbright", arrow_style_key="classic", branch_labels=("+", "-"), line_width_pt=1.05,
              force_homoglyph=True, cross_script_mismatch=True, aug_preset="hard_camera",
              scenario_tag="mp3_chained_conn_hard", scenario_desc="Multi-page K=3 (hard photo), chained GOST connectors (p1->p2 decision->conn, p2->p3 conn)"),
+
+        # 21-24: Full GOST 19.701-90 Program Flowchart showcase (loop_boundary, parallel, switch 3way/comb, ellipsis, comment, dashed_link, LR & arrowheadless п.4.2.1!)
+        dict(split="train", tier="clean", layout_mode="single", domain_key="arrays",
+             font_key="ptsans", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.90,
+             forced_stages=["loop_boundary", "parallel"], max_depth=2, omit_standard_arrows=True,
+             scenario_tag="gost_loop_parallel_noarrow", scenario_desc="Full GOST: loop_start/loop_end (3.2.2.6) + parallel === (3.2.2.5) + comment + arrowheadless down (4.2.1)"),
+        dict(split="val", tier="clean", layout_mode="single", domain_key="math",
+             font_key="tempora", arrow_style_key="latex", branch_labels=("Да", "Нет"), line_width_pt=0.85,
+             forced_stages=["switch_3way", "ellipsis"], max_depth=2, omit_standard_arrows=False,
+             scenario_tag="gost_switch3_ellipsis", scenario_desc="Full GOST: 3-way switch A<B/A=B/A>B (4.3.1.1) + ellipsis ... (3.4.4) + comment + dashed_link"),
+        dict(split="test_clean", tier="clean", layout_mode="single", domain_key="network",
+             font_key="cm_serif", arrow_style_key="triangle", branch_labels=("Да", "Нет"), line_width_pt=0.90,
+             forced_stages=["switch_comb", "loop_boundary"], max_depth=2, omit_standard_arrows=True,
+             scenario_tag="gost_switch_comb_clean", scenario_desc="Full GOST: switch-comb (4.3.1.1(2)) + loop_boundary (3.2.2.6) + arrowheadless standard flow"),
+        dict(split="test_corrupted", tier="moderate", layout_mode="single_lr", domain_key="embedded",
+             font_key="ptserif", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.95,
+             aug_preset="scan_yellow", omit_standard_arrows=True,
+             scenario_tag="gost_lr_horizontal_mod", scenario_desc="Full GOST: horizontal Left-to-Right (LR) layout + arrowheadless rightward flow (4.2.1) + scan"),
     ]
 
     jobs: List[DocJob] = []
@@ -384,11 +405,12 @@ def build_full_jobs(
         tiers[idx] = "hard"
 
     layout_modes = [
-        ("single", 0.48),
-        ("onpage_connector", 0.10),
-        ("onpage_decision_connector", 0.06),
-        ("multipage_2_connector", 0.14),
-        ("multipage_2_decision_connector", 0.10),
+        ("single", 0.36),
+        ("single_lr", 0.16),
+        ("onpage_connector", 0.09),
+        ("onpage_decision_connector", 0.05),
+        ("multipage_2_connector", 0.13),
+        ("multipage_2_decision_connector", 0.09),
         ("multipage_3_connector", 0.06),
         ("multipage_3_chained_connector", 0.06),
     ]
@@ -403,10 +425,16 @@ def build_full_jobs(
         forced_stages = None
         if lmode == "single":
             r = rng.random()
-            if r < 0.16:
-                forced_stages = ["nested_loops", rng.choice(["if_else", "if_then", "seq"])]
-            elif r < 0.28:
+            if r < 0.12:
+                forced_stages = ["nested_loops", rng.choice(["if_else", "loop_boundary", "seq"])]
+            elif r < 0.22:
                 forced_stages = ["orthogonal_crossing", rng.choice(["for_prep", "if_else", "seq"])]
+            elif r < 0.34:
+                forced_stages = ["parallel", rng.choice(["loop_boundary", "if_else", "seq"])]
+            elif r < 0.46:
+                forced_stages = [rng.choice(["switch_3way", "switch_comb"]), rng.choice(["ellipsis", "loop_boundary", "seq"])]
+            elif r < 0.56:
+                forced_stages = ["loop_boundary", rng.choice(["ellipsis", "if_else", "while_loop"])]
 
         jobs.append(
             DocJob(
@@ -496,7 +524,7 @@ def compute_and_save_stats(
         "pages_by_split": dict(pages_by_split),
         "docs_by_tier": dict(docs_by_tier),
         "pages_by_tier": dict(pages_by_tier),
-        "class_counts": {str(k): int(class_counts.get(k, 0)) for k in range(9)},
+        "class_counts": {str(k): int(class_counts.get(k, 0)) for k in sorted(CLASS_NAMES.keys())},
         "class_names": {str(k): v for k, v in CLASS_NAMES.items()},
         "break_type_counts": dict(break_counts),
         "font_counts": dict(font_counts),

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Tuple
 import cv2
 import yaml
 
-from .config import ARROW_CLASS_ID, CLASS_NAMES, GOST_NODE_CLASSES
+from .config import ARROW_CLASS_ID, CLASS_NAMES, GOST_NODE_CLASSES, KEYPOINT_CLASS_IDS
 from .tikz_renderer import verify_tex_compiles
 
 
@@ -49,8 +49,8 @@ def validate_dataset(
     else:
         cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
         names = cfg.get("names", {})
-        if len(names) != 9:
-            errors.append(f"dataset.yaml must define 9 classes, got {len(names)}")
+        if len(names) != len(CLASS_NAMES):
+            errors.append(f"dataset.yaml must define {len(CLASS_NAMES)} classes, got {len(names)}")
         else:
             for cid, expected in CLASS_NAMES.items():
                 actual = names.get(cid, names.get(str(cid)))
@@ -187,19 +187,19 @@ def validate_dataset(
                     if (xc - bw * 0.5 < -tol) or (xc + bw * 0.5 > 1.0 + tol) or (yc - bh * 0.5 < -tol) or (yc + bh * 0.5 > 1.0 + tol):
                         errors.append(f"{lbl_p.name}:{lno}: bbox out of [0,1] bounds ({xc}, {yc}, {bw}, {bh})")
 
-                    if cid == ARROW_CLASS_ID:
+                    if cid in KEYPOINT_CLASS_IDS:
                         if vt != 2 or vh != 2:
-                            errors.append(f"{lbl_p.name}:{lno}: arrow must have v_tail=2, v_head=2 (got {vt}, {vh})")
+                            errors.append(f"{lbl_p.name}:{lno}: link class {cid} must have v_tail=2, v_head=2 (got {vt}, {vh})")
                         if not (0.0 <= xt <= 1.0 and 0.0 <= yt <= 1.0 and 0.0 <= xh <= 1.0 and 0.0 <= yh <= 1.0):
-                            errors.append(f"{lbl_p.name}:{lno}: arrow keypoints out of [0,1]")
-                        # Keypoints must reside inside the arrow's bounding box
+                            errors.append(f"{lbl_p.name}:{lno}: link keypoints out of [0,1]")
+                        # Keypoints must reside inside the link's bounding box
                         x1, x2 = xc - bw * 0.5 - 2e-3, xc + bw * 0.5 + 2e-3
                         y1, y2 = yc - bh * 0.5 - 2e-3, yc + bh * 0.5 + 2e-3
                         if not (x1 <= xt <= x2 and y1 <= yt <= y2 and x1 <= xh <= x2 and y1 <= yh <= y2):
-                            errors.append(f"{lbl_p.name}:{lno}: arrow tail/head outside its own bbox")
+                            errors.append(f"{lbl_p.name}:{lno}: link tail/head outside its own bbox")
                     else:
                         if toks[5:] != ["0", "0", "0", "0", "0", "0"]:
-                            errors.append(f"{lbl_p.name}:{lno}: non-arrow class {cid} must end with '0 0 0 0 0 0', got {' '.join(toks[5:])}")
+                            errors.append(f"{lbl_p.name}:{lno}: non-link class {cid} must end with '0 0 0 0 0 0', got {' '.join(toks[5:])}")
 
     # 3. Check zero document-ID leakage across splits
     for did, splits in doc_to_splits.items():
@@ -241,7 +241,7 @@ def validate_dataset(
         "num_docs": len(graph_files),
         "num_pages": total_pages,
         "num_label_objects": total_labels,
-        "class_counts": {str(k): int(class_counts.get(k, 0)) for k in range(9)},
+        "class_counts": {str(k): int(class_counts.get(k, 0)) for k in sorted(CLASS_NAMES.keys())},
         "splits": {sp: len(dset) for sp, dset in split_docs.items()},
         "tex_checked": tex_checked,
         "tex_passed": tex_passed,

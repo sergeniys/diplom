@@ -120,6 +120,29 @@ def mask_shape_crop(
         mx = max(3, int(cw * 0.03))
         my = max(3, int(ch * 0.09))
         mask[my : max(my + 1, ch - my), mx : max(mx + 1, cw - mx)] = 255
+    elif class_name == "loop_start":
+        # Chamfered top corners polygon inset
+        c = max(6, int(min(cw * 0.14, ch * 0.36)))
+        m = max(3, int(min(cw, ch) * 0.08))
+        pts = np.array(
+            [[c + m, m], [cw - c - m, m], [cw - m, c + m], [cw - m, ch - m], [m, ch - m], [m, c + m]],
+            dtype=np.int32,
+        )
+        cv2.fillPoly(mask, [pts], 255)
+    elif class_name == "loop_end":
+        # Chamfered bottom corners polygon inset
+        c = max(6, int(min(cw * 0.14, ch * 0.36)))
+        m = max(3, int(min(cw, ch) * 0.08))
+        pts = np.array(
+            [[m, m], [cw - m, m], [cw - m, ch - c - m], [cw - c - m, ch - m], [c + m, ch - m], [m, ch - c - m]],
+            dtype=np.int32,
+        )
+        cv2.fillPoly(mask, [pts], 255)
+    elif class_name == "comment":
+        # Exclude the '[' or ']' square bracket stroke along the left/right edges
+        mx = max(6, int(cw * 0.06))
+        my = max(4, int(ch * 0.10))
+        mask[my : max(my + 1, ch - my), mx : max(mx + 1, cw - mx)] = 255
     else:
         # edge_label has no frame to mask
         mask[:, :] = 255
@@ -285,6 +308,13 @@ class FlowchartOCREngine:
         montage_crops: List[np.ndarray] = []
 
         for req in requests:
+            # Constant graphical GOST symbols require zero OCR compute!
+            if req.class_name == "parallel":
+                results[req.req_id] = OCRResult(req_id=req.req_id, raw_text="", text="", confidence=1.0)
+                continue
+            if req.class_name == "ellipsis":
+                results[req.req_id] = OCRResult(req_id=req.req_id, raw_text="...", text="...", confidence=1.0)
+                continue
             pad = 6 if req.class_name in ("connector", "edge_label") else 10
             crop = mask_shape_crop(image_bgr, req.class_name, req.bbox_xyxy, pad=pad)
             if req.class_name in ("connector", "edge_label"):

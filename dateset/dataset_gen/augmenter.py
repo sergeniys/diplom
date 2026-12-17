@@ -12,7 +12,7 @@ import augraphy as ag
 import cv2
 import numpy as np
 
-from .config import ARROW_CLASS_ID
+from .config import ARROW_CLASS_ID, KEYPOINT_CLASS_IDS
 from .tikz_renderer import DetectedObject, RenderedPage
 
 
@@ -249,7 +249,7 @@ def _pack_objects_as_keypoints(
 
     for obj in objects:
         start_idx = len(kpts)
-        if obj.class_id == ARROW_CLASS_ID and obj.polyline and len(obj.polyline) >= 2:
+        if obj.class_id in KEYPOINT_CLASS_IDS and obj.polyline and len(obj.polyline) >= 2:
             for nx, ny in obj.polyline:
                 kpts.append((float(nx * w), float(ny * h)))
             pad_px = max(4.5, 0.5 * (obj.pad_norm_x * w + obj.pad_norm_y * h))

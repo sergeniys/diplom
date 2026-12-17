@@ -16,6 +16,12 @@ CLASS_NAMES: Dict[int, str] = {
     6: "connector",
     7: "arrow",
     8: "edge_label",
+    9: "loop_start",
+    10: "loop_end",
+    11: "parallel",
+    12: "comment",
+    13: "ellipsis",
+    14: "dashed_link",
 }
 
 GOST_NODE_CLASSES = {
@@ -26,6 +32,11 @@ GOST_NODE_CLASSES = {
     "preparation",
     "predefined_process",
     "connector",
+    "loop_start",
+    "loop_end",
+    "parallel",
+    "comment",
+    "ellipsis",
 }
 
 # Exact 11 visually identical Cyrillic <-> Latin homoglyph pairs from main.tex (line 712)
@@ -254,12 +265,14 @@ class EdgeRecord:
     label: str = ""
     segments: List[EdgeSegment] = field(default_factory=list)
     is_t_merge: bool = False
+    edge_kind: str = "flow"  # "flow" | "dashed" | "comment_link"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "src": self.src,
             "dst": self.dst,
             "label": self.label,
+            "edge_kind": self.edge_kind,
             "segments": [s.to_dict() for s in self.segments],
         }
 

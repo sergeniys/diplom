@@ -19,6 +19,7 @@ import yaml
 from .oks_nms import (
     ARROW_CLASS_ID,
     CLASS_NAMES,
+    KEYPOINT_CLASS_IDS,
     Detection,
     _bbox_iou_matrix,
     compute_arrow_oks,
@@ -78,7 +79,7 @@ def _standard_classwise_iou_nms(
         while len(order) > 0:
             best = int(order[0])
             b = boxes_xyxy[best]
-            if cid == ARROW_CLASS_ID:
+            if cid in KEYPOINT_CLASS_IDS:
                 kp = kpts_xyv[best]
                 out.append(Detection(cid, CLASS_NAMES[cid], float(scores[best]), tuple(map(float, b)),
                                      tail=(float(kp[0, 0]), float(kp[0, 1])), head=(float(kp[1, 0]), float(kp[1, 1])),
@@ -135,8 +136,9 @@ def evaluate_arrow_oks_nms_ablation(
         padded, ratio, (dw, dh) = letterbox_image(img, imgsz)
         blob = np.transpose(cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0, (2, 0, 1))[None, ...]
         raw = sess.run(None, {in_name: blob})[0][0].T
+        nc = len(CLASS_NAMES)
 
-        cls_scores = raw[:, 4:13]
+        cls_scores = raw[:, 4 : 4 + nc]
         cids = np.argmax(cls_scores, axis=1)
         scores = cls_scores[np.arange(len(raw)), cids]
         m = scores >= conf_thr
@@ -148,7 +150,7 @@ def evaluate_arrow_oks_nms_ablation(
                 np.clip((cx + bw * 0.5 - dw) / ratio, 0, ow),
                 np.clip((cy + bh * 0.5 - dh) / ratio, 0, oh),
             ], axis=1)
-            kpts = raw[m, 13:19].reshape(-1, 2, 3).copy()
+            kpts = raw[m, 4 + nc : 4 + nc + 6].reshape(-1, 2, 3).copy()
             kpts[:, :, 0] = np.clip((kpts[:, :, 0] - dw) / ratio, 0, ow)
             kpts[:, :, 1] = np.clip((kpts[:, :, 1] - dh) / ratio, 0, oh)
             dets_iou = _standard_classwise_iou_nms(boxes, scores[m], cids[m], kpts, conf_thr=conf_thr, iou_thr=0.55)
@@ -219,11 +221,12 @@ def _extract_val_metrics(val_res: Any) -> Dict[str, Any]:
     try:
         ap50_per_class = val_res.box.ap50
         ap_per_class = val_res.box.ap
+        nc = len(CLASS_NAMES)
         out["per_class_box_ap50"] = {
-            CLASS_NAMES[i]: round(float(ap50_per_class[i]), 4) for i in range(min(len(ap50_per_class), 9))
+            CLASS_NAMES[i]: round(float(ap50_per_class[i]), 4) for i in range(min(len(ap50_per_class), nc))
         }
         out["per_class_box_ap50_95"] = {
-            CLASS_NAMES[i]: round(float(ap_per_class[i]), 4) for i in range(min(len(ap_per_class), 9))
+            CLASS_NAMES[i]: round(float(ap_per_class[i]), 4) for i in range(min(len(ap_per_class), nc))
         }
     except Exception:
         pass

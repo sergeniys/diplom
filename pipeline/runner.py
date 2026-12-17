@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Sequence, Union
 import cv2
 import numpy as np
 
-from detector.oks_nms import ARROW_CLASS_ID, Detection, FlowchartDetectorONNX
+from detector.oks_nms import ARROW_CLASS_ID, KEYPOINT_CLASS_IDS, Detection, FlowchartDetectorONNX
 
 from .graph_builder import build_page_graph, stitch_page_graphs
 from .ocr_engine import FlowchartOCREngine, OCRRequest
@@ -108,7 +108,7 @@ class FlowchartPipeline:
             ocr_reqs: List[OCRRequest] = []
             det_index_map: Dict[int, int] = {}
             for req_id, d in enumerate(dets):
-                if d.class_id == ARROW_CLASS_ID:
+                if d.class_id in KEYPOINT_CLASS_IDS:
                     continue
                 det_index_map[id(d)] = req_id
                 ocr_reqs.append(OCRRequest(req_id=req_id, class_name=d.class_name, bbox_xyxy=d.bbox_xyxy))
