@@ -1,0 +1,148 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,russian]{babel}
+\IfFileExists{tempora.sty}{\usepackage{tempora}}{}
+\usepackage{xcolor}
+\usetikzlibrary{shapes.geometric, shapes.misc, shapes.symbols, arrows.meta, calc}
+
+% --- GOST 19.701-90 (ISO 5807-85) TikZ styles ---
+\tikzset{
+  gost_base/.style={
+    draw=black,
+    line width=0.85pt,
+    align=center,
+    font=\small,
+    fill=white,
+    inner xsep=5pt,
+    inner ysep=3.5pt
+  },
+  terminator/.style={
+    gost_base,
+    rounded rectangle,
+    minimum width=3.4cm,
+    minimum height=0.95cm
+  },
+  process/.style={
+    gost_base,
+    rectangle,
+    minimum width=3.9cm,
+    minimum height=1.10cm
+  },
+  decision/.style={
+    gost_base,
+    diamond,
+    aspect=2.1,
+    minimum width=3.9cm,
+    minimum height=1.65cm,
+    inner xsep=3.5pt,
+    inner ysep=2.5pt
+  },
+  data/.style={
+    gost_base,
+    trapezium,
+    trapezium left angle=72,
+    trapezium right angle=108,
+    trapezium stretches body,
+    minimum width=3.4cm,
+    minimum height=1.05cm,
+    inner xsep=3pt,
+    inner ysep=2.5pt
+  },
+  preparation/.style={
+    gost_base,
+    signal,
+    signal to=west and east,
+    signal pointer angle=120,
+    minimum width=3.7cm,
+    minimum height=1.10cm,
+    inner xsep=8pt
+  },
+  predefined_process/.style={
+    gost_base,
+    rectangle,
+    minimum width=4.1cm,
+    minimum height=1.10cm,
+    inner xsep=11pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=6pt]path picture bounding box.north west) --
+        ([xshift=6pt]path picture bounding box.south west)
+        ([xshift=-6pt]path picture bounding box.north east) --
+        ([xshift=-6pt]path picture bounding box.south east);
+    }
+  },
+  connector/.style={
+    gost_base,
+    circle,
+    minimum size=0.85cm,
+    inner sep=1.5pt
+  },
+  flow/.style={
+    draw=black,
+    line width=0.85pt,
+    -{Stealth[length=2.8mm,width=2.0mm]}
+  },
+  edgelbl/.style={
+    font=\footnotesize,
+    inner sep=1.5pt,
+    fill=white,
+    fill opacity=0.85,
+    text opacity=1.0
+  }
+}
+
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % --- Page stitched ---
+  \node[terminator] (n1) at (8.24, 0.00) {Пyck};
+  \node[data] (n2) at (8.24, -2.02) {Чтение регистра\\{}STATUS};
+  \node[preparation] (n3) at (8.24, -4.11) {Сброс флагов\\{}прерываний};
+  \node[decision] (n4) at (8.24, -6.53) {temp\_c\textgreater{} TEMP\_MAX};
+  \node[process] (n5) at (8.24, -8.95) {load\_pct := pwm 100\%};
+  \node[decision] (n6) at (8.67, -11.37) {status \& 0x01\\{}!=0};
+  \node[predefined_process] (n7) at (8.81, -13.79) {Калибровка(sensor\_id)};
+  \node[predefined_process] (n8) at (3.16, -12.96) {Сброс таймера WDT(};
+  \node[process] (n9) at (3.19, -15.05) {pwm := kp * err + kd\\{}*derr};
+  \node[decision] (n10) at (8.28, -16.68) {crc== pkt\_crc};
+  \node[data] (n11) at (13.33, -18.53) {Сигнал тревоги ALARM};
+  \node[terminator] (n12) at (13.00, -20.55) {Останов};
+  \node[preparation] (n13) at (8.24, -23.09) {retry := 1, 3, 1};
+  \node[predefined_process] (n14) at (8.24, -25.36) {SendUART(buf,\\{}pkt\_len)};
+  \node[predefined_process] (n15) at (8.24, -27.61) {SendUART(buf,\\{}pkt\_len)};
+  \node[decision] (n16) at (8.24, -30.76) {btn\_press == 1};
+  \node[predefined_process] (n17) at (8.24, -33.18) {Калибровка(sensor\_id)};
+  \node[predefined_process] (n18) at (8.24, -35.27) {SendUART(buf,\\{}pkt\_len)};
+  \node[process] (n19) at (8.24, -37.36) {pwm := kp * err +\\{}kd* derr};
+  \node[data] (n20) at (8.24, -39.47) {Включение реле\\{}защиты};
+  \node[terminator] (n21) at (8.24, -41.60) {Останов};
+
+  \draw[flow] (n4.east) -- node[edgelbl, pos=0.28, above=2pt] {Нет} (16.53, -6.53) -- (16.53, -9.97) -- (8.67, -9.97) -- (n6.north);
+  \draw[flow] (n6.west) -- node[edgelbl, pos=0.28, above=2pt] {Да} (3.16, -11.37) -- (n8.north);
+  \draw[flow] (n5.south) -- (8.24, -10.02) -- (-0.24, -10.02) -- (-0.24, -5.13) -- (8.24, -5.13) -- (n4.north);
+  \draw[flow] (n10.east) -- node[edgelbl, pos=0.28, above=2pt] {Нет} (13.33, -16.68) -- (n11.north);
+  \draw[flow] (n2.south) -- (n3.north);
+  \draw[flow] (n8.south) -- (n9.north);
+  \draw[flow] (n1.south) -- (n2.north);
+  \draw[flow] (n11.south) -- (n12.north);
+  \draw[flow] (n9.south) |- (n10.west);
+  \draw[flow] (n4.south) -- node[edgelbl, pos=0.35, right=2pt] {Да} (n5.north);
+  \draw[flow] (n6.south) -- node[edgelbl, pos=0.35, right=2pt] {Нет} (n7.north);
+  \draw[flow] (n3.south) -- (n4.north);
+  \draw[flow] (n7.south) -- (n10.north);
+  \draw[flow] (n16.east) -- node[edgelbl, pos=0.28, above=2pt] {Да} (17.28, -30.76) -- (17.28, -36.29) -- (8.24, -36.29) -- (n19.north);
+  \draw[flow] (n15.south) -- (8.24, -28.68) -- (-0.99, -28.68) -- (-0.99, -22.02) -- (8.24, -22.02) -- (n13.north);
+  \draw[flow] (n13.east) -- (18.03, -23.09) -- (18.03, -29.36) -- (8.24, -29.36) -- (n16.north);
+  \draw[flow] (n18.south) -- (n19.north);
+  \draw[flow] (n14.south) -- (n15.north);
+  \draw[flow] (n20.south) -- (n21.north);
+  \draw[flow] (n19.south) -- (n20.north);
+  \draw[flow] (n17.south) -- (n18.north);
+  \draw[flow] (n13.south) -- (n14.north);
+  \draw[flow] (n16.south) -- node[edgelbl, pos=0.35, right=2pt] {Нет} (n17.north);
+  \draw[flow] (n10.south) -- node[edgelbl, pos=0.35, right=2pt] {Да} (n13.north);
+
+\end{tikzpicture}
+
+\end{document}
