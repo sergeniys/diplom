@@ -38,11 +38,44 @@ def load_page_images(paths: Sequence[Union[str, Path]], pdf_dpi: int = 220) -> L
             doc.close()
         else:
             buf = np.fromfile(str(p), dtype=np.uint8)
-            arr = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+            arr = cv2.imdecode(buf, cv2.IMREAD_UNCHANGED)
             if arr is None:
                 raise ValueError(f"Could not decode image: {p}")
+            if arr.ndim == 2:
+                arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
+            elif arr.shape[2] == 4:
+                # Composite RGBA/BGRA transparent PNG cleanly onto solid white background
+                alpha = arr[:, :, 3:4].astype(np.float32) / 255.0
+                rgb = arr[:, :, :3].astype(np.float32)
+                arr = np.clip(rgb * alpha + 255.0 * (1.0 - alpha), 0, 255).astype(np.uint8)
             imgs.append(arr)
     return imgs
+
+
+def _upscale_if_small(img_bgr: np.ndarray, min_long_side: int = 1024) -> np.ndarray:
+    """
+    Uniformly upscales tiny web screenshots (e.g., 150x320 px) with bicubic interpolation.
+    Preserves exact normalized [0, 1] coordinates while drastically improving PP-OCRv5 legibility.
+    """
+    h, w = img_bgr.shape[:2]
+    long_side = max(h, w)
+    if long_side >= min_long_side or long_side <= 0:
+        return img_bgr
+    scale = float(min_long_side) / float(long_side)
+    new_w = max(16, int(round(w * scale)))
+    new_h = max(16, int(round(h * scale)))
+    return cv2.resize(img_bgr, (new_w, new_h), interpolation=cv2.INTER_CUBIC)
+
+
+def _needs_border_pad(img_bgr: np.ndarray) -> bool:
+    """Returns True if dark ink/lines touch within 2% of any image border (tight web crop)."""
+    h, w = img_bgr.shape[:2]
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    bg_val = float(np.percentile(gray, 90))
+    thr = bg_val - 28.0
+    m = max(3, int(round(0.02 * min(h, w))))
+    strips = [gray[:m, :], gray[-m:, :], gray[:, :m], gray[:, -m:]]
+    return any(float(np.mean(s < thr)) > 0.008 for s in strips)
 
 
 class FlowchartPipeline:
@@ -77,6 +110,58 @@ class FlowchartPipeline:
             rec_batch_num=rec_batch_num,
         )
 
+    def detect_page(self, raw_img: np.ndarray) -> tuple[np.ndarray, List[Detection]]:
+        """Preprocesses a single page (bicubic upscale for tiny screenshots + temporary pad for tight crops) and runs YOLO11-Pose."""
+        img = _upscale_if_small(raw_img, min_long_side=1024)
+        h_img, w_img = img.shape[:2]
+
+        pad_px = 0
+        det_img = img
+        if _needs_border_pad(img):
+            pad_px = max(24, int(round(0.055 * max(h_img, w_img))))
+            border_col = tuple(int(c) for c in np.percentile(img.reshape(-1, 3), 90, axis=0))
+            det_img = cv2.copyMakeBorder(img, pad_px, pad_px, pad_px, pad_px, cv2.BORDER_CONSTANT, value=border_col)
+
+        dets: List[Detection] = self.detector.predict(
+            det_img,
+            conf_thr=self.conf_thr,
+            oks_thr_arrows=0.55,
+            use_oks_nms=True,
+        )
+        if pad_px > 0:
+            shifted: List[Detection] = []
+            for d in dets:
+                bx1 = float(np.clip(d.bbox_xyxy[0] - pad_px, 0.0, float(w_img)))
+                by1 = float(np.clip(d.bbox_xyxy[1] - pad_px, 0.0, float(h_img)))
+                bx2 = float(np.clip(d.bbox_xyxy[2] - pad_px, 0.0, float(w_img)))
+                by2 = float(np.clip(d.bbox_xyxy[3] - pad_px, 0.0, float(h_img)))
+                if bx2 - bx1 < 2.0 or by2 - by1 < 2.0:
+                    continue
+                t_pt = (
+                    (float(np.clip(d.tail[0] - pad_px, 0.0, float(w_img))), float(np.clip(d.tail[1] - pad_px, 0.0, float(h_img))))
+                    if d.tail is not None
+                    else None
+                )
+                h_pt = (
+                    (float(np.clip(d.head[0] - pad_px, 0.0, float(w_img))), float(np.clip(d.head[1] - pad_px, 0.0, float(h_img))))
+                    if d.head is not None
+                    else None
+                )
+                shifted.append(
+                    Detection(
+                        class_id=d.class_id,
+                        class_name=d.class_name,
+                        conf=d.conf,
+                        bbox_xyxy=(bx1, by1, bx2, by2),
+                        tail=t_pt,
+                        head=h_pt,
+                        tail_conf=d.tail_conf,
+                        head_conf=d.head_conf,
+                    )
+                )
+            dets = shifted
+        return img, dets
+
     def process_images(
         self,
         images_bgr: Sequence[np.ndarray],
@@ -90,17 +175,11 @@ class FlowchartPipeline:
 
         local_graphs: List[PageGraph] = []
 
-        for p_idx, img in enumerate(images_bgr, start=1):
-            h_img, w_img = img.shape[:2]
-
+        for p_idx, raw_img in enumerate(images_bgr, start=1):
             # 1. YOLO11-Pose ONNX full-page detection
             t0 = time.perf_counter()
-            dets: List[Detection] = self.detector.predict(
-                img,
-                conf_thr=self.conf_thr,
-                oks_thr_arrows=0.55,
-                use_oks_nms=True,
-            )
+            img, dets = self.detect_page(raw_img)
+            h_img, w_img = img.shape[:2]
             detect_ms += (time.perf_counter() - t0) * 1000.0
 
             # 2. Batched PaddleOCR PP-OCRv5 on contour-masked crops (all non-arrow detections)

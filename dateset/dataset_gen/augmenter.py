@@ -455,33 +455,145 @@ def _build_stage2_pipeline(
     return compose, names
 
 
+def _apply_web_screenshot_degradation(
+    img_bgr: np.ndarray,
+    rng: random.Random,
+    *,
+    mode: Optional[str] = None,
+) -> Tuple[np.ndarray, List[str]]:
+    """
+    Simulates real-world low-resolution internet flowcharts (MS Paint aliased 170-360px crops,
+    blurry web thumbnails, compressed JPEG diagrams, slightly tinted screenshots).
+    Downscales to realistic tiny web resolution and upscales back to (W, H) so normalized
+    YOLO11-Pose labels remain 100% exact while pixel texture matches real upscaled inputs!
+    """
+    h, w = img_bgr.shape[:2]
+    eff_mode = mode or rng.choices(
+        ["paint_aliased", "web_blurry_jpeg", "web_medium_jpeg"],
+        weights=[0.30, 0.40, 0.30],
+        k=1,
+    )[0]
+    effects: List[str] = []
+    cur = img_bgr
+
+    if eff_mode == "paint_aliased":
+        # Tiny MS Paint / old textbook diagram (165..340 px wide, crisp jagged pixels)
+        target_w = min(w, rng.randint(165, 340))
+        scale = target_w / float(max(1, w))
+        target_h = max(120, int(round(h * scale)))
+        small = cv2.resize(cur, (target_w, target_h), interpolation=cv2.INTER_AREA)
+        # Optional harsh JPEG ringing before nearest/cubic upscale
+        if rng.random() < 0.70:
+            q = rng.randint(35, 72)
+            ok, enc = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), q])
+            if ok:
+                small = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+        up_interp = cv2.INTER_NEAREST if rng.random() < 0.55 else cv2.INTER_LINEAR
+        cur = cv2.resize(small, (w, h), interpolation=up_interp)
+        effects.append(f"web:paint_aliased(w={target_w})")
+    elif eff_mode == "web_blurry_jpeg":
+        # Tiny low-quality web scan / thumbnail (175..420 px wide, soft blur + web JPEG)
+        target_w = min(w, rng.randint(175, 420))
+        scale = target_w / float(max(1, w))
+        target_h = max(130, int(round(h * scale)))
+        small = cv2.resize(cur, (target_w, target_h), interpolation=cv2.INTER_AREA)
+        q = rng.randint(28, 65)
+        ok, enc = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), q])
+        if ok:
+            small = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+        cur = cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
+        effects.append(f"web:blurry_jpeg(w={target_w},q={q})")
+    else:
+        # Medium screenshot (420..760 px wide) with mild web JPEG
+        target_w = min(w, rng.randint(420, 760))
+        scale = target_w / float(max(1, w))
+        target_h = max(240, int(round(h * scale)))
+        small = cv2.resize(cur, (target_w, target_h), interpolation=cv2.INTER_AREA)
+        if rng.random() < 0.65:
+            q = rng.randint(55, 85)
+            ok, enc = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), q])
+            if ok:
+                small = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+        cur = cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
+        effects.append(f"web:medium_shot(w={target_w})")
+
+    return cur, effects
+
+
 def augment_rendered_page(
     rendered: RenderedPage,
     tier: str,
     rng: random.Random,
     *,
     preset: Optional[str] = None,
+    allow_web_degrade: bool = True,
 ) -> AugmentationResult:
     """
-    Applies the two-stage augmentation pipeline (Augraphy -> Albumentations) to a full page
-    with synchronous exact recalculation of all 9-class bboxes and arrow tail/head keypoints.
+    Applies the two-stage augmentation pipeline (Augraphy -> Albumentations + web screenshot simulation)
+    with synchronous exact recalculation of all 15-class bboxes and link tail/head keypoints.
     """
-    if tier == "clean":
+    if preset in ("web_paint_aliased", "web_blurry_jpeg", "web_medium_jpeg"):
+        mode_map = {
+            "web_paint_aliased": "paint_aliased",
+            "web_blurry_jpeg": "web_blurry_jpeg",
+            "web_medium_jpeg": "web_medium_jpeg",
+        }
+        img_web, web_eff = _apply_web_screenshot_degradation(rendered.image_bgr.copy(), rng, mode=mode_map[preset])
         return AugmentationResult(
-            image_bgr=rendered.image_bgr.copy(),
+            image_bgr=img_web,
+            width=rendered.width,
+            height=rendered.height,
+            objects=copy.deepcopy(rendered.objects),
+            node_bboxes=copy.deepcopy(rendered.node_bboxes),
+            edge_segments=copy.deepcopy(rendered.edge_segments),
+            tier=tier,
+            applied_effects=web_eff,
+        )
+
+    if tier == "clean":
+        img_out = rendered.image_bgr.copy()
+        effs: List[str] = []
+        # 20% of clean digital pages simulate crisp medium-res web PNG screenshots (no noise/warp)
+        if allow_web_degrade and rng.random() < 0.20:
+            img_out, effs = _apply_web_screenshot_degradation(img_out, rng, mode="web_medium_jpeg")
+        return AugmentationResult(
+            image_bgr=img_out,
             width=rendered.width,
             height=rendered.height,
             objects=copy.deepcopy(rendered.objects),
             node_bboxes=copy.deepcopy(rendered.node_bboxes),
             edge_segments=copy.deepcopy(rendered.edge_segments),
             tier="clean",
-            applied_effects=[],
+            applied_effects=effs,
         )
 
-    # Stage 1: Augraphy (document physics, same shape, zero spatial warp)
-    img_s1_bgr, s1_effects = _run_stage1_augraphy(rendered.image_bgr, tier=tier, rng=rng, preset=preset)
+    # 30% of randomized moderate/hard pages simulate real low-res internet screenshots / MS Paint / web scans
+    if preset is None and allow_web_degrade and rng.random() < 0.30:
+        img_web, web_eff = _apply_web_screenshot_degradation(rendered.image_bgr.copy(), rng)
+        # Optionally also add slight phone-screen/scan tilt on half of web-degraded hard pages
+        if tier == "moderate" or rng.random() < 0.55:
+            return AugmentationResult(
+                image_bgr=img_web,
+                width=rendered.width,
+                height=rendered.height,
+                objects=copy.deepcopy(rendered.objects),
+                node_bboxes=copy.deepcopy(rendered.node_bboxes),
+                edge_segments=copy.deepcopy(rendered.edge_segments),
+                tier=tier,
+                applied_effects=web_eff,
+            )
+        img_s1_bgr = img_web
+        s1_effects = web_eff
+    else:
+        # Stage 1: Augraphy (document physics, same shape, zero spatial warp)
+        img_s1_bgr, s1_effects = _run_stage1_augraphy(rendered.image_bgr, tier=tier, rng=rng, preset=preset)
+
     img_s1_rgb = cv2.cvtColor(img_s1_bgr, cv2.COLOR_BGR2RGB)
     border_rgb = _estimate_border_color_rgb(img_s1_rgb)
+    # 25% of hard camera photos use darker desk/monitor outer border around perspective-warped sheet
+    if preset is None and tier == "hard" and rng.random() < 0.25:
+        desk_choices = [(55, 58, 62), (95, 88, 80), (145, 138, 128), (38, 42, 48)]
+        border_rgb = rng.choice(desk_choices)
 
     h0, w0 = img_s1_rgb.shape[:2]
     kpts_in, meta = _pack_objects_as_keypoints(rendered.objects, w0, h0)

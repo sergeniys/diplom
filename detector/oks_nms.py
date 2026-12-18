@@ -26,8 +26,10 @@ CLASS_NAMES: Dict[int, str] = {
     14: "dashed_link",
 }
 ARROW_CLASS_ID: int = 7
+EDGE_LABEL_CLASS_ID: int = 8
 DASHED_LINK_CLASS_ID: int = 14
 KEYPOINT_CLASS_IDS = (ARROW_CLASS_ID, DASHED_LINK_CLASS_ID)
+NODE_CLASS_IDS = frozenset({0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13})
 
 
 @dataclass
@@ -166,8 +168,36 @@ def hybrid_oks_nms(
                     )
                 )
 
-    results.sort(key=lambda d: -d.conf)
-    return results
+    # Class-agnostic deduplication across GOST node classes (eliminates overlapping duplicate
+    # boxes such as process + predefined_process or half-split boxes on the same flowchart block).
+    node_dets = [d for d in results if d.class_id in NODE_CLASS_IDS]
+    other_dets = [d for d in results if d.class_id not in NODE_CLASS_IDS]
+    node_dets.sort(key=lambda d: -d.conf)
+    kept_nodes: List[Detection] = []
+    for cand in node_dets:
+        cx1, cy1, cx2, cy2 = cand.bbox_xyxy
+        c_area = max(1e-6, (cx2 - cx1) * (cy2 - cy1))
+        suppressed = False
+        for prev in kept_nodes:
+            px1, py1, px2, py2 = prev.bbox_xyxy
+            p_area = max(1e-6, (px2 - px1) * (py2 - py1))
+            ix1, iy1 = max(cx1, px1), max(cy1, py1)
+            ix2, iy2 = min(cx2, px2), min(cy2, py2)
+            inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+            if inter <= 0.0:
+                continue
+            iou = inter / max(1e-6, c_area + p_area - inter)
+            contain = inter / min(c_area, p_area)
+            area_ratio = min(c_area, p_area) / max(c_area, p_area)
+            if iou >= 0.45 or (contain >= 0.72 and area_ratio >= 0.25):
+                suppressed = True
+                break
+        if not suppressed:
+            kept_nodes.append(cand)
+
+    final_results = kept_nodes + other_dets
+    final_results.sort(key=lambda d: -d.conf)
+    return final_results
 
 
 def letterbox_image(
@@ -265,12 +295,14 @@ class FlowchartDetectorONNX:
         kpts[:, :, 0] = np.clip((kpts[:, :, 0] - dw) / ratio, 0, orig_w)
         kpts[:, :, 1] = np.clip((kpts[:, :, 1] - dh) / ratio, 0, orig_h)
 
+        dup_px = float(max(6.0, min(18.0, 0.008 * np.hypot(orig_w, orig_h))))
         if use_oks_nms:
             return hybrid_oks_nms(
                 boxes_xyxy, scores, class_ids, kpts,
                 conf_thr=conf_thr,
                 iou_thr_blocks=iou_thr_blocks,
                 oks_thr_arrows=oks_thr_arrows,
+                max_endpoint_dup_px=dup_px,
             )
 
         # Standard class-wise IoU-NMS baseline (for ablation comparison!)

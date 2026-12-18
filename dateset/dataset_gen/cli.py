@@ -54,6 +54,7 @@ class DocJob:
     cross_script_mismatch: bool = False
     aug_preset: Optional[str] = None
     omit_standard_arrows: Optional[bool] = None
+    style_preset: Optional[str] = None
     scenario_tag: str = "random"
     scenario_desc: str = ""
 
@@ -101,6 +102,8 @@ def _execute_doc_job(job: DocJob) -> Tuple[bool, Optional[Dict[str, Any]], str]:
             line_width_pt=job.line_width_pt,
             omit_standard_arrows=job.omit_standard_arrows,
             flow_direction=("LR" if job.layout_mode == "single_lr" else "TD"),
+            compact_mode=(job.layout_mode == "compact_single"),
+            style_preset=job.style_preset,
         )
         gen = ProceduralAlgorithmGenerator(rng)
         doc = gen.generate_document(
@@ -328,6 +331,32 @@ def build_demo_jobs(output_dir: str, seed: int) -> List[DocJob]:
              font_key="ptserif", arrow_style_key="stealth", branch_labels=("Да", "Нет"), line_width_pt=0.95,
              aug_preset="scan_yellow", omit_standard_arrows=True,
              scenario_tag="gost_lr_horizontal_mod", scenario_desc="Full GOST: horizontal Left-to-Right (LR) layout + arrowheadless rightward flow (4.2.1) + scan"),
+
+        # 25-30: v2 Real-World Domain Randomization showcase (gradients, drop shadows, thick green borders, colorful Paint, draw.io inline, English)
+        dict(split="train", tier="clean", layout_mode="compact_single", domain_key="school_simple",
+             font_key="ptsans", arrow_style_key="stealth", branch_labels=("да", "нет"),
+             forced_stages=["if_else"], omit_standard_arrows=True, style_preset="blue_gradient",
+             scenario_tag="v2_blue_gradient_compact", scenario_desc="v2 Real-World: soft blue gradient fill + tight crop + arrowheadless + lowercase labels"),
+        dict(split="val", tier="moderate", layout_mode="compact_single", domain_key="english",
+             font_key="cm_mono", arrow_style_key="stealth", branch_labels=("yes", "no"),
+             forced_stages=["while_loop"], omit_standard_arrows=False, style_preset="gray_shadow", aug_preset="web_blurry_jpeg",
+             scenario_tag="v2_gray_shadow_english", scenario_desc="v2 Real-World: gray gradient + drop shadow + English + low-res web JPEG"),
+        dict(split="test_clean", tier="clean", layout_mode="compact_single", domain_key="school_simple",
+             font_key="ptserif", arrow_style_key="triangle", branch_labels=("Да", "Нет"),
+             forced_stages=["linear"], omit_standard_arrows=False, style_preset="green_thick",
+             scenario_tag="v2_green_thick_borders", scenario_desc="v2 Real-World: thick olive-green borders (3pt) + tight 5-block vertical crop"),
+        dict(split="test_corrupted", tier="moderate", layout_mode="compact_single", domain_key="school_simple",
+             font_key="ptserif", arrow_style_key="triangle", branch_labels=("Да", "Нет"),
+             forced_stages=["linear"], omit_standard_arrows=False, style_preset="colorful_paint", aug_preset="web_paint_aliased",
+             scenario_tag="v2_colorful_paint_aliased", scenario_desc="v2 Real-World: per-block colorful pastel fills + bold uppercase + aliased MS Paint low-res"),
+        dict(split="train", tier="clean", layout_mode="compact_single", domain_key="school_simple",
+             font_key="ptsans", arrow_style_key="stealth", branch_labels=("Да", "Нет"),
+             forced_stages=["if_else"], omit_standard_arrows=False, style_preset="drawio_inline",
+             scenario_tag="v2_drawio_inline_sym", scenario_desc="v2 Real-World: draw.io inline white-box labels + symmetric branch merge"),
+        dict(split="test_corrupted", tier="hard", layout_mode="compact_single", domain_key="math",
+             font_key="cm_sans", arrow_style_key="latex", branch_labels=("да", "нет"),
+             forced_stages=["while_loop"], omit_standard_arrows=False, aug_preset="web_blurry_jpeg",
+             scenario_tag="v2_compact_while_lowres", scenario_desc="v2 Real-World: compact while-loop + short arrows + low-res blurry web JPEG"),
     ]
 
     jobs: List[DocJob] = []
@@ -405,14 +434,15 @@ def build_full_jobs(
         tiers[idx] = "hard"
 
     layout_modes = [
-        ("single", 0.36),
-        ("single_lr", 0.16),
-        ("onpage_connector", 0.09),
-        ("onpage_decision_connector", 0.05),
-        ("multipage_2_connector", 0.13),
-        ("multipage_2_decision_connector", 0.09),
-        ("multipage_3_connector", 0.06),
-        ("multipage_3_chained_connector", 0.06),
+        ("compact_single", 0.34),
+        ("single", 0.18),
+        ("single_lr", 0.10),
+        ("onpage_connector", 0.07),
+        ("onpage_decision_connector", 0.04),
+        ("multipage_2_connector", 0.11),
+        ("multipage_2_decision_connector", 0.06),
+        ("multipage_3_connector", 0.05),
+        ("multipage_3_chained_connector", 0.05),
     ]
     lm_keys = [k for k, _ in layout_modes]
     lm_weights = [w for _, w in layout_modes]

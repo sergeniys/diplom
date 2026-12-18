@@ -34,8 +34,8 @@ def _save_debug_overlays(pipe: FlowchartPipeline, imgs: list[np.ndarray], out_di
         13: (90, 90, 90),
         14: (160, 120, 40),
     }
-    for idx, img in enumerate(imgs, start=1):
-        dets = pipe.detector.predict(img, conf_thr=pipe.conf_thr, oks_thr_arrows=0.55, use_oks_nms=True)
+    for idx, raw_img in enumerate(imgs, start=1):
+        img, dets = pipe.detect_page(raw_img)
         vis = img.copy()
         for d in dets:
             x1, y1, x2, y2 = map(int, d.bbox_xyxy)
@@ -134,7 +134,7 @@ def main() -> None:
 
     p_run = sub.add_parser("run", help="Recognize 1..K flowchart page images and generate TikZ")
     p_run.add_argument("--images", nargs="+", required=True, help="Ordered page image path(s)")
-    p_run.add_argument("--model", type=str, default="trained_models/yolo11s-pose_gost_full_img1280/best.onnx")
+    p_run.add_argument("--model", type=str, default="trained_models/yolo11s-pose_v2_img1280/best.onnx")
     p_run.add_argument("--imgsz", type=int, default=1280)
     p_run.add_argument("--conf", type=float, default=0.25)
     p_run.add_argument("--ocr-lang", type=str, default="cyrillic", choices=["cyrillic", "eslav"])
@@ -147,7 +147,7 @@ def main() -> None:
 
     p_eval = sub.add_parser("eval", help="Evaluate full end-to-end metrics on a dataset")
     p_eval.add_argument("--dataset-dir", type=str, required=True)
-    p_eval.add_argument("--model", type=str, default="trained_models/yolo11s-pose_gost_full_img1280/best.onnx")
+    p_eval.add_argument("--model", type=str, default="trained_models/yolo11s-pose_v2_img1280/best.onnx")
     p_eval.add_argument("--imgsz", type=int, default=1280)
     p_eval.add_argument("--conf", type=float, default=0.25)
     p_eval.add_argument("--ocr-lang", type=str, default="cyrillic", choices=["cyrillic", "eslav"])

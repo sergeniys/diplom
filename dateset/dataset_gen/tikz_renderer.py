@@ -23,6 +23,7 @@ from .config import (
     DASHED_LINK_CLASS_ID,
     EDGE_LABEL_CLASS_ID,
     NAME_TO_ID,
+    PASTEL_SOLID_FILLS,
     StyleConfig,
 )
 from .graph_gen import DocumentSpec, EdgeSpec, NodeSpec, PageSpec, get_node_half_sizes
@@ -69,19 +70,22 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
 \usepackage[english,russian]{babel}
 {% if font_preamble %}{{ font_preamble }}
 {% endif %}\usepackage{xcolor}
-\usetikzlibrary{shapes.geometric, shapes.misc, shapes.symbols, arrows.meta, calc}
+\usetikzlibrary{shapes.geometric, shapes.misc, shapes.symbols, arrows.meta, calc{% if drop_shadow %}, shadows{% endif %}}
 {% if bbox_log_name %}
 \newwrite\bboxfile
 \immediate\openout\bboxfile={{ bbox_log_name }}
 {% endif %}
 \tikzset{
   gost_base/.style={
-    draw=black,
+    draw={{ stroke_color }},
+    text={{ text_color }},
     line width={{ line_width_pt }}pt,
     align=center,
-    font={{ font_size_cmd }},
-    fill={{ fill_color }},
-    inner xsep=4pt,
+    font={{ font_size_cmd }}{% if bold_text %}\bfseries{% endif %},
+{% if gradient_spec %}    {{ gradient_spec }},
+{% else %}    fill={{ fill_color }},
+{% endif %}{% if drop_shadow %}    drop shadow={shadow xshift=2.0pt, shadow yshift=-2.0pt, opacity=0.34, fill=black!50, overlay},
+{% endif %}    inner xsep=4pt,
     inner ysep=3pt
   },
   terminator/.style={
@@ -132,8 +136,8 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     minimum height={{ "%.2f"|format(1.12 * height_scale) }}cm,
     inner xsep=13pt,
     path picture={
-      \draw[line width={{ line_width_pt }}pt] ([xshift=6.5pt]path picture bounding box.north west) -- ([xshift=6.5pt]path picture bounding box.south west);
-      \draw[line width={{ line_width_pt }}pt] ([xshift=-6.5pt]path picture bounding box.north east) -- ([xshift=-6.5pt]path picture bounding box.south east);
+      \draw[{{ stroke_color }}, line width={{ line_width_pt }}pt] ([xshift=6.5pt]path picture bounding box.north west) -- ([xshift=6.5pt]path picture bounding box.south west);
+      \draw[{{ stroke_color }}, line width={{ line_width_pt }}pt] ([xshift=-6.5pt]path picture bounding box.north east) -- ([xshift=-6.5pt]path picture bounding box.south east);
     }
   },
   connector/.style={
@@ -170,15 +174,16 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     minimum height={{ "%.2f"|format(0.36 * height_scale) }}cm,
     inner sep=0pt,
     path picture={
-      \draw[black, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
+      \draw[{{ stroke_color }}, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
         ([yshift=-1.2pt]path picture bounding box.north west) -- ([yshift=-1.2pt]path picture bounding box.north east);
-      \draw[black, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
+      \draw[{{ stroke_color }}, line width={{ "%.2f"|format(line_width_pt * 1.15) }}pt]
         ([yshift=1.2pt]path picture bounding box.south west) -- ([yshift=1.2pt]path picture bounding box.south east);
     }
   },
   comment_right/.style={
     draw=none,
-    fill={{ fill_color }},
+    fill=white,
+    text={{ text_color }},
     align=left,
     font=\footnotesize,
     minimum width={{ "%.2f"|format(3.1 * width_scale) }}cm,
@@ -186,7 +191,7 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     inner xsep=7pt,
     inner ysep=3.5pt,
     path picture={
-      \draw[black, line width={{ line_width_pt }}pt]
+      \draw[{{ stroke_color }}, line width={{ line_width_pt }}pt]
         ([xshift=9pt, yshift=-0.8pt]path picture bounding box.north west) --
         ([xshift=0.8pt, yshift=-0.8pt]path picture bounding box.north west) --
         ([xshift=0.8pt, yshift=0.8pt]path picture bounding box.south west) --
@@ -195,7 +200,8 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   },
   comment_left/.style={
     draw=none,
-    fill={{ fill_color }},
+    fill=white,
+    text={{ text_color }},
     align=right,
     font=\footnotesize,
     minimum width={{ "%.2f"|format(3.1 * width_scale) }}cm,
@@ -203,7 +209,7 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     inner xsep=7pt,
     inner ysep=3.5pt,
     path picture={
-      \draw[black, line width={{ line_width_pt }}pt]
+      \draw[{{ stroke_color }}, line width={{ line_width_pt }}pt]
         ([xshift=-9pt, yshift=-0.8pt]path picture bounding box.north east) --
         ([xshift=-0.8pt, yshift=-0.8pt]path picture bounding box.north east) --
         ([xshift=-0.8pt, yshift=0.8pt]path picture bounding box.south east) --
@@ -212,7 +218,8 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   },
   ellipsis/.style={
     draw=none,
-    fill={{ fill_color }},
+    fill=white,
+    text={{ text_color }},
     align=center,
     font=\bfseries\normalsize,
     minimum width={{ "%.2f"|format(1.05 * width_scale) }}cm,
@@ -220,18 +227,22 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
     inner sep=2pt
   },
   flow_arrow/.style={
+    draw={{ stroke_color }},
     {{ arrow_tikz_spec }},
     line width={{ line_width_pt }}pt
   },
   flow_line_std/.style={
+    draw={{ stroke_color }},
     line width={{ line_width_pt }}pt
   },
   dashed_line/.style={
+    draw={{ stroke_color }},
     dashed,
     dash pattern=on 4pt off 3pt,
     line width={{ line_width_pt }}pt
   },
   dashed_arrow/.style={
+    draw={{ stroke_color }},
     dashed,
     dash pattern=on 4pt off 3pt,
     {{ arrow_tikz_spec }},
@@ -240,7 +251,13 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
   edge_lbl/.style={
     inner sep=1.5pt,
     font=\footnotesize,
-    text=black
+    text={{ text_color }}
+  },
+  edge_lbl_inline/.style={
+    inner sep=1.5pt,
+    fill=white,
+    font=\footnotesize,
+    text={{ text_color }}
   }
 }
 
@@ -248,24 +265,25 @@ _PAGE_TEX_TEMPLATE = jinja2.Template(
 \begin{tikzpicture}
   % --- Nodes (Full GOST 19.701-90 Program Flowchart) ---
 {% for n in nodes %}{% if bbox_log_name %}  \begin{scope}[local bounding box=nbox_{{ n.id }}]
-    \node[{{ n.tikz_style }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
+    \node[{{ n.tikz_style }}{% if n.extra_style %}, {{ n.extra_style }}{% endif %}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
   \end{scope}
-{% else %}  \node[{{ n.tikz_style }}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
+{% else %}  \node[{{ n.tikz_style }}{% if n.extra_style %}, {{ n.extra_style }}{% endif %}] ({{ n.id }}) at ({{ "%.3f"|format(n.x) }}, {{ "%.3f"|format(n.y) }}) {{ "{" }}{{ n.tex_text }}{{ "}" }};
 {% endif %}{% endfor %}
   % --- Edges & Branch Labels ---
 {% for cmd in edge_commands %}  {{ cmd }}
 {% endfor %}
-  % --- Adaptive A4-proportioned margins so current bounding box == PDF MediaBox (border=0pt) ---
-  % Prevents skinny 1:3+ strips that shrink arrowheads/text under YOLO letterbox!
+  % --- Adaptive framing (tight web screenshot crop OR A4-proportioned page margins) ---
   \path (current bounding box.south west); \pgfgetlastxy{\rawminx}{\rawminy}
   \path (current bounding box.north east); \pgfgetlastxy{\rawmaxx}{\rawmaxy}
   \pgfmathsetmacro{\raww}{\rawmaxx - \rawminx}
   \pgfmathsetmacro{\rawh}{\rawmaxy - \rawminy}
   \pgfmathsetmacro{\basew}{\raww + 2*{{ margin_pt }}}
   \pgfmathsetmacro{\baseh}{\rawh + 2*{{ margin_pt }}}
-  \pgfmathsetmacro{\targetw}{max(\basew, \baseh / 1.48)}
+{% if tight_crop %}  \pgfmathsetmacro{\targetw}{\basew}
+  \pgfmathsetmacro{\targeth}{\baseh}
+{% else %}  \pgfmathsetmacro{\targetw}{max(\basew, \baseh / 1.48)}
   \pgfmathsetmacro{\targeth}{max(\baseh, \basew * 0.48)}
-  \pgfmathsetmacro{\padx}{(\targetw - \raww) * 0.5}
+{% endif %}  \pgfmathsetmacro{\padx}{(\targetw - \raww) * 0.5}
   \pgfmathsetmacro{\pady}{(\targeth - \rawh) * 0.5}
   \path ([xshift=-\padx pt, yshift=-\pady pt]current bounding box.south west)
         ([xshift=\padx pt, yshift=\pady pt]current bounding box.north east);
@@ -424,6 +442,12 @@ def _build_edge_tikz_commands(
                     f"\\node[edge_lbl, anchor=west] ({lbl_node}) "
                     f"at ({e.label_xy[0]:.3f}, {e.label_xy[1]:.3f}) {{{lbl_tex}}};"
                 )
+            elif style.inline_edge_labels and len(pts) >= 2 and e.source_port in ("east", "west"):
+                # draw.io / Visio style: label sits directly ON the horizontal exit line with white fill!
+                cmds.append(
+                    f"\\node[edge_lbl_inline] ({lbl_node}) "
+                    f"at ($({eid}_p0)!0.48!({eid}_p1)$) {{{lbl_tex}}};"
+                )
             elif e.source_port == "south":
                 cmds.append(
                     f"\\node[edge_lbl, anchor=west] ({lbl_node}) "
@@ -453,28 +477,44 @@ def render_page_tex(
     page: PageSpec,
     style: StyleConfig,
     bbox_log_name: Optional[str] = None,
-    margin_pt: float = 24.0,
+    margin_pt: Optional[float] = None,
 ) -> str:
     """Renders standalone TikZ .tex code for a single page (clean or instrumented for PGF bbox logging)."""
-    node_dicts = [
-        {
-            "id": n.id,
-            "gost_type": n.gost_type,
-            "tikz_style": (
-                f"comment_{n.comment_side}" if n.gost_type == "comment" else n.gost_type
-            ),
-            "x": n.x,
-            "y": n.y,
-            "tex_text": format_node_tex(n.text, n.gost_type),
-        }
-        for n in page.nodes
-    ]
+    eff_margin = style.margin_pt if margin_pt is None else margin_pt
+    node_dicts = []
+    for idx, n in enumerate(page.nodes):
+        extra = ""
+        if style.fill_mode == "per_block_pastel" and n.gost_type not in ("parallel", "comment", "ellipsis"):
+            # Terminators stay white half the time (like Paint/Visio school diagrams), body blocks get distinct pastels
+            if n.gost_type == "terminator" and (idx % 2 == 0):
+                extra = "fill=white"
+            else:
+                extra = f"fill={PASTEL_SOLID_FILLS[(idx * 3 + len(n.id)) % len(PASTEL_SOLID_FILLS)]}"
+        node_dicts.append(
+            {
+                "id": n.id,
+                "gost_type": n.gost_type,
+                "tikz_style": (
+                    f"comment_{n.comment_side}" if n.gost_type == "comment" else n.gost_type
+                ),
+                "extra_style": extra,
+                "x": n.x,
+                "y": n.y,
+                "tex_text": format_node_tex(n.text, n.gost_type),
+            }
+        )
     edge_cmds, arrow_logs, label_logs = _build_edge_tikz_commands(page, style)
     return _PAGE_TEX_TEMPLATE.render(
         font_preamble=style.font_preamble,
         line_width_pt=style.line_width_pt,
         font_size_cmd=style.font_size_cmd,
         fill_color=style.fill_color,
+        stroke_color=style.stroke_color,
+        text_color=style.text_color,
+        bold_text=style.bold_text,
+        gradient_spec=style.gradient_spec if style.fill_mode == "gradient" else "",
+        drop_shadow=style.drop_shadow,
+        tight_crop=style.tight_crop,
         width_scale=style.width_scale,
         height_scale=style.height_scale,
         diamond_aspect=style.diamond_aspect,
@@ -482,7 +522,7 @@ def render_page_tex(
         arrow_tikz_spec=style.arrow_tikz_spec,
         nodes=node_dicts,
         edge_commands=edge_cmds,
-        margin_pt=margin_pt,
+        margin_pt=eff_margin,
         bbox_log_name=bbox_log_name,
         arrow_logs=arrow_logs,
         label_logs=label_logs,

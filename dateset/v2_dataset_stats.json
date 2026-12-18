@@ -1,0 +1,82 @@
+{
+  "total_docs": 3968,
+  "total_attempted": 4500,
+  "compile_success_rate": 88.18,
+  "total_pages": 5456,
+  "multipage_docs": 1075,
+  "multipage_doc_ratio": 0.2709,
+  "elapsed_seconds": 1123.22,
+  "docs_by_split": {
+    "val": 585,
+    "train": 2785,
+    "test_corrupted": 290,
+    "test_clean": 308
+  },
+  "pages_by_split": {
+    "val": 783,
+    "train": 3847,
+    "test_corrupted": 408,
+    "test_clean": 418
+  },
+  "docs_by_tier": {
+    "moderate": 1997,
+    "clean": 987,
+    "hard": 984
+  },
+  "pages_by_tier": {
+    "moderate": 2718,
+    "clean": 1364,
+    "hard": 1374
+  },
+  "class_counts": {
+    "0": 8538,
+    "1": 12582,
+    "2": 7782,
+    "3": 10380,
+    "4": 3255,
+    "5": 3973,
+    "6": 4224,
+    "7": 55542,
+    "8": 15732,
+    "9": 429,
+    "10": 429,
+    "11": 354,
+    "12": 5534,
+    "13": 485,
+    "14": 6463
+  },
+  "class_names": {
+    "0": "terminator",
+    "1": "process",
+    "2": "decision",
+    "3": "data",
+    "4": "preparation",
+    "5": "predefined_process",
+    "6": "connector",
+    "7": "arrow",
+    "8": "edge_label",
+    "9": "loop_start",
+    "10": "loop_end",
+    "11": "parallel",
+    "12": "comment",
+    "13": "ellipsis",
+    "14": "dashed_link"
+  },
+  "break_type_counts": {
+    "none": 2474,
+    "inter_page_decision_connector": 660,
+    "inter_page_connector": 828,
+    "onpage_connector": 272,
+    "onpage_decision_connector": 147
+  },
+  "font_counts": {
+    "ptmono": 488,
+    "ptsansnarrow": 490,
+    "cmbright": 555,
+    "cm_mono": 496,
+    "ptsans": 500,
+    "cm_serif": 499,
+    "cm_sans": 466,
+    "ptserif": 474
+  }
+}

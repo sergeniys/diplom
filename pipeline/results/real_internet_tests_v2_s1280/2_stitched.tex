@@ -1,0 +1,201 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,russian]{babel}
+\IfFileExists{tempora.sty}{\usepackage{tempora}}{}
+\usepackage{xcolor}
+\usetikzlibrary{shapes.geometric, shapes.misc, shapes.symbols, arrows.meta, calc}
+
+% --- GOST 19.701-90 (ISO 5807-85) TikZ styles ---
+\tikzset{
+  gost_base/.style={
+    draw=black,
+    line width=0.85pt,
+    align=center,
+    font=\small,
+    fill=white,
+    inner xsep=5pt,
+    inner ysep=3.5pt
+  },
+  terminator/.style={
+    gost_base,
+    rounded rectangle,
+    minimum width=3.4cm,
+    minimum height=0.95cm
+  },
+  process/.style={
+    gost_base,
+    rectangle,
+    minimum width=3.9cm,
+    minimum height=1.10cm
+  },
+  decision/.style={
+    gost_base,
+    diamond,
+    aspect=2.1,
+    minimum width=3.9cm,
+    minimum height=1.65cm,
+    inner xsep=3.5pt,
+    inner ysep=2.5pt
+  },
+  data/.style={
+    gost_base,
+    trapezium,
+    trapezium left angle=72,
+    trapezium right angle=108,
+    trapezium stretches body,
+    minimum width=3.4cm,
+    minimum height=1.05cm,
+    inner xsep=3pt,
+    inner ysep=2.5pt
+  },
+  preparation/.style={
+    gost_base,
+    signal,
+    signal to=west and east,
+    signal pointer angle=120,
+    minimum width=3.7cm,
+    minimum height=1.10cm,
+    inner xsep=8pt
+  },
+  predefined_process/.style={
+    gost_base,
+    rectangle,
+    minimum width=4.1cm,
+    minimum height=1.10cm,
+    inner xsep=11pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=6pt]path picture bounding box.north west) --
+        ([xshift=6pt]path picture bounding box.south west)
+        ([xshift=-6pt]path picture bounding box.north east) --
+        ([xshift=-6pt]path picture bounding box.south east);
+    }
+  },
+  connector/.style={
+    gost_base,
+    circle,
+    minimum size=0.85cm,
+    inner sep=1.5pt
+  },
+  loop_start/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={north west, north east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width=3.8cm,
+    minimum height=1.05cm,
+    inner xsep=8pt
+  },
+  loop_end/.style={
+    gost_base,
+    chamfered rectangle,
+    chamfered rectangle corners={south west, south east},
+    chamfered rectangle xsep=7pt,
+    chamfered rectangle ysep=7pt,
+    minimum width=3.8cm,
+    minimum height=1.05cm,
+    inner xsep=8pt
+  },
+  parallel/.style={
+    draw=none,
+    fill=none,
+    minimum width=5.6cm,
+    minimum height=0.36cm,
+    inner sep=0pt,
+    path picture={
+      \draw[black, line width=1.0pt]
+        ([yshift=-1.2pt]path picture bounding box.north west) -- ([yshift=-1.2pt]path picture bounding box.north east);
+      \draw[black, line width=1.0pt]
+        ([yshift=1.2pt]path picture bounding box.south west) -- ([yshift=1.2pt]path picture bounding box.south east);
+    }
+  },
+  comment_right/.style={
+    draw=none,
+    fill=white,
+    align=left,
+    font=\footnotesize,
+    minimum width=3.1cm,
+    minimum height=0.90cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=9pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=-0.8pt]path picture bounding box.north west) --
+        ([xshift=0.8pt, yshift=0.8pt]path picture bounding box.south west) --
+        ([xshift=9pt, yshift=0.8pt]path picture bounding box.south west);
+    }
+  },
+  comment_left/.style={
+    draw=none,
+    fill=white,
+    align=right,
+    font=\footnotesize,
+    minimum width=3.1cm,
+    minimum height=0.90cm,
+    inner xsep=7pt,
+    inner ysep=3.5pt,
+    path picture={
+      \draw[black, line width=0.85pt]
+        ([xshift=-9pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=-0.8pt]path picture bounding box.north east) --
+        ([xshift=-0.8pt, yshift=0.8pt]path picture bounding box.south east) --
+        ([xshift=-9pt, yshift=0.8pt]path picture bounding box.south east);
+    }
+  },
+  ellipsis/.style={
+    draw=none,
+    fill=white,
+    align=center,
+    font=\bfseries\normalsize,
+    minimum width=1.0cm,
+    minimum height=0.50cm,
+    inner sep=2pt
+  },
+  flow/.style={
+    draw=black,
+    line width=0.85pt,
+    -{Stealth[length=2.8mm,width=2.0mm]}
+  },
+  dashed_line/.style={
+    draw=black,
+    dashed,
+    dash pattern=on 4pt off 3pt,
+    line width=0.85pt
+  },
+  dashed_arrow/.style={
+    draw=black,
+    dashed,
+    dash pattern=on 4pt off 3pt,
+    line width=0.85pt,
+    -{Stealth[length=2.8mm,width=2.0mm]}
+  },
+  edgelbl/.style={
+    font=\footnotesize,
+    inner sep=1.5pt,
+    fill=white,
+    fill opacity=0.85,
+    text opacity=1.0
+  }
+}
+
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % --- Page stitched ---
+  \node[terminator] (n1) at (7.73, 0.00) {Начало};
+  \node[data] (n2) at (7.73, -4.52) {Читаем два числа};
+  \node[process] (n3) at (7.73, -9.22) {Складываем их};
+  \node[data] (n4) at (7.73, -13.64) {Печатасм сумму};
+  \node[terminator] (n5) at (7.73, -18.56) {Конец};
+
+  \draw[flow] (n2.south) -- (n3.north);
+  \draw[flow] (n3.south) -- (n4.north);
+  \draw[flow] (n1.south) -- (n2.north);
+  \draw[flow] (n4.south) -- (n5.north);
+
+\end{tikzpicture}
+
+\end{document}

@@ -285,10 +285,130 @@ TEXT_DOMAINS: Dict[str, Dict[str, List[str]]] = {
             "Сброс итогов дня",
         ],
     },
+    "english": {
+        "inputs": [
+            "Read N",
+            "Input A, B, X",
+            "Get user data",
+            "Read array items",
+            "Load config file",
+            "Read count K",
+        ],
+        "outputs": [
+            "Print result",
+            "Output sum",
+            "Print error",
+            "Show status OK",
+            "Write log entry",
+            "Display answer",
+        ],
+        "inits": [
+            "M = 1; F = 1",
+            "sum = 0; i = 1",
+            "count = 0",
+            "x = 0; flag = 0",
+            "idx = 0; max = 0",
+        ],
+        "processes": [
+            "F = F * M",
+            "M = M + 1",
+            "Process 1",
+            "Process 2",
+            "Update state",
+            "sum = sum + val",
+            "Compute delta",
+            "Step next",
+        ],
+        "conditions": [
+            "M == N?",
+            "x > 0?",
+            "i <= n",
+            "Choice",
+            "Is valid?",
+            "a < b?",
+            "count != 0",
+        ],
+        "subroutines": [
+            "SortList(arr)",
+            "Validate(data)",
+            "ParseInput(raw)",
+            "SendReport(id)",
+        ],
+        "for_headers": [
+            "i = 1, N, 1",
+            "k = 0, len - 1, 1",
+        ],
+        "prep_inits": [
+            "Init buffer",
+            "Reset counters",
+            "Setup timer",
+        ],
+    },
+    "school_simple": {
+        "inputs": [
+            "ввод: A, B, X",
+            "Читаем два числа",
+            "Получить данные",
+            "Ввести N",
+            "Ввод числа x",
+            "Прочитать текст",
+        ],
+        "outputs": [
+            "Печатаем сумму",
+            "Вывод S",
+            "Вывести ответ",
+            "Показать итог",
+            "Вывод результата",
+            "Печать числа",
+        ],
+        "inits": [
+            "S := 0",
+            "a := 1",
+            "i := 1; k := 0",
+            "Шаг 0",
+            "sum := 0",
+        ],
+        "processes": [
+            "Складываем их",
+            "Процесс 1",
+            "Процесс 2",
+            "Процесс 3",
+            "S := S + a",
+            "a := a + 1",
+            "Выполнить действие",
+            "Обновить значение",
+            "Шаг алгоритма",
+            "Сделать проверку",
+        ],
+        "conditions": [
+            "Выбор",
+            "a <= 10",
+            "x > 0",
+            "A <= X и X <= B",
+            "Число четное?",
+            "Готово?",
+            "i < N",
+        ],
+        "subroutines": [
+            "Расчет(A, B)",
+            "Печать отчета()",
+            "Проверка()",
+            "Обработка(x)",
+        ],
+        "for_headers": [
+            "i := 1, 10, 1",
+            "k := 1, N, 1",
+        ],
+        "prep_inits": [
+            "Подготовка данных",
+            "Настройка параметров",
+            "Обнулить счетчик",
+        ],
+    },
 }
 
-START_TEXTS: Tuple[str, ...] = ("Начало", "Пуск", "Вход")
-END_TEXTS: Tuple[str, ...] = ("Конец", "Останов", "Выход")
+START_TEXTS: Tuple[str, ...] = ("Начало", "начало", "НАЧАЛО", "Пуск", "Старт", "Вход", "Start")
+END_TEXTS: Tuple[str, ...] = ("Конец", "конец", "КОНЕЦ", "Останов", "Стоп", "Выход", "End")
 
 # GOST п. 3.2.2.6 Loop Boundary pairs: (loop_start_text, loop_end_text)
 LOOP_BOUNDARY_PAIRS: Tuple[Tuple[str, str], ...] = (

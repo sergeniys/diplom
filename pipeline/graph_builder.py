@@ -241,9 +241,9 @@ def build_page_graph(
         return PageGraph(page=page_num, width=img_width, height=img_height, vertices=vertices, edges=[])
 
     diag = math.hypot(img_width, img_height)
-    max_snap_px = max(65.0, 0.055 * diag)
-    direct_head_thr = max(14.0, 0.008 * diag)
-    t_merge_stem_thr = max(18.0, 0.011 * diag)
+    max_snap_px = max(24.0, 0.055 * diag)
+    direct_head_thr = max(4.0, min(16.0, 0.008 * diag))
+    t_merge_stem_thr = max(8.0, min(22.0, 0.012 * diag))
 
     resolved: List[_ResolvedArrow] = [_ResolvedArrow(det=a) for a in arrow_dets]
 
@@ -273,6 +273,15 @@ def build_page_graph(
             ra.src_id = best_vid
             ra.src_dist = best_raw_d
 
+    # Precompute which blocks already have an outgoing downward arrow leaving their bottom edge
+    # (so a T-merge arrow landing near that bottom exit stem defers to Step 2b instead of snapping to south!).
+    has_bottom_exit: set[str] = set()
+    for ra in resolved:
+        if ra.src_id is not None and ra.det.class_id == ARROW_CLASS_ID and ra.det.tail is not None:
+            _, y1_s, _, y2_s = node_bboxes_px[ra.src_id]
+            if ra.det.tail[1] >= y2_s - max(6.0, 0.005 * diag):
+                has_bottom_exit.add(ra.src_id)
+
     # Step 2a: First pass — directly attach HEADs that clearly land on a target block contour
     for ra in resolved:
         hx, hy = ra.det.head  # type: ignore[misc]
@@ -289,6 +298,15 @@ def build_page_graph(
                 best_d = d_raw
                 best_vid = v.id
         if best_vid is not None and best_d <= direct_head_thr:
+            _, _, _, vy2 = node_bboxes_px[best_vid]
+            # Defer to Step 2b T-merge if head landed below a block's bottom edge that has a downward exit stem!
+            if (
+                not is_dashed
+                and best_vid in has_bottom_exit
+                and node_types.get(best_vid) not in ("connector", "parallel")
+                and hy >= vy2 - 2.0
+            ):
+                continue
             ra.dst_id = best_vid
             ra.dst_dist = best_d
 

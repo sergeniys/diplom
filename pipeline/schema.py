@@ -100,7 +100,7 @@ def canonicalize_edge_label(raw: str) -> str:
     # Strip stray leading/trailing punctuation (keep standalone '+' or '-')
     s_clean = re.sub(r"\s+", " ", s).strip()
     if s_clean not in {"+", "-", "＋"}:
-        s_clean = s_clean.strip(".,;:!?\"'`()[]")
+        s_clean = s_clean.strip(".,;:!?\"'`()[]·•_- ")
     if not s_clean:
         return ""
 
@@ -210,8 +210,9 @@ _LATEX_ESCAPES: Dict[str, str] = {
     "«": "<<",
     "»": ">>",
     "…": "...",
-    "“": '"',
-    "”": '"',
+    "“": "''",
+    "”": "''",
+    '"': "''",
     "‘": "'",
     "’": "'",
     "\u00a0": " ",

@@ -74,9 +74,9 @@ def mask_shape_crop(
         )
         cv2.fillPoly(mask, [pts], 255)
     elif class_name == "data":
-        # Inset parallelogram (slanted top-right / bottom-left)
-        skew = int(ch * 0.28)
-        m = max(3, int(min(cw, ch) * 0.08))
+        # Inset parallelogram (slanted top-right / bottom-left; handles 64-78 deg real-world slants cleanly)
+        skew = int(ch * 0.34)
+        m = max(3, int(min(cw, ch) * 0.09))
         pts = np.array(
             [
                 [min(cw - 1, skew + m), m],
@@ -150,10 +150,14 @@ def mask_shape_crop(
     out = np.full_like(crop, bg)
     out[mask > 0] = crop[mask > 0]
 
-    # Downscale very large crops gently so montage canvas stays compact & fast for DBNet
-    # while keeping line height >= 36-48 px for SVTR clarity
+    # Upscale very small crops (e.g., from low-res web screenshots) for SVTR clarity,
+    # and downscale huge crops gently so montage canvas stays compact & fast for DBNet
+    min_crop_h = 52
     max_crop_h = 150
-    if out.shape[0] > max_crop_h:
+    if out.shape[0] < min_crop_h:
+        scale = min_crop_h / float(max(1, out.shape[0]))
+        out = cv2.resize(out, (max(8, int(round(out.shape[1] * scale))), min_crop_h), interpolation=cv2.INTER_CUBIC)
+    elif out.shape[0] > max_crop_h:
         scale = max_crop_h / float(out.shape[0])
         out = cv2.resize(out, (max(8, int(round(out.shape[1] * scale))), max_crop_h), interpolation=cv2.INTER_AREA)
 

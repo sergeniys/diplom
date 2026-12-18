@@ -104,12 +104,55 @@ ARROW_STYLES: Dict[str, str] = {
 }
 
 BRANCH_LABEL_PAIRS: List[Tuple[Tuple[str, str], float]] = [
-    (("Да", "Нет"), 0.55),
-    (("+", "-"), 0.20),
-    (("1", "0"), 0.15),
+    (("Да", "Нет"), 0.42),
+    (("да", "нет"), 0.14),
+    (("+", "-"), 0.14),
+    (("1", "0"), 0.10),
     (("Истина", "Ложь"), 0.05),
-    (("Yes", "No"), 0.05),
+    (("Yes", "No"), 0.06),
+    (("yes", "no"), 0.06),
+    (("True", "False"), 0.03),
 ]
+
+# Real-world editor stroke colors (Visio, draw.io, Word, diagrams.net, textbooks)
+EDITOR_STROKE_COLORS: List[Tuple[str, float]] = [
+    ("black", 0.50),
+    ("black!80", 0.08),
+    ("black!65", 0.05),
+    ("blue!70!black", 0.08),
+    ("green!55!black", 0.07),
+    ("olive!80!black", 0.05),
+    ("teal!70!black", 0.05),
+    ("red!65!black", 0.04),
+    ("orange!75!black", 0.03),
+    ("purple!65!black", 0.03),
+    ("brown!70!black", 0.02),
+]
+
+# Real-world pastel solid fills & soft gradients (Visio / draw.io / PowerPoint / Paint)
+PASTEL_SOLID_FILLS: Tuple[str, ...] = (
+    "yellow!28",
+    "green!18",
+    "cyan!18",
+    "blue!14",
+    "orange!18",
+    "red!12",
+    "purple!12",
+    "gray!14",
+    "lime!22",
+    "teal!14",
+)
+
+GRADIENT_SPECS: Tuple[str, ...] = (
+    "top color=white, bottom color=blue!22!white",
+    "top color=white, bottom color=cyan!20!white",
+    "top color=white, bottom color=black!18",
+    "top color=white, bottom color=green!18!white",
+    "top color=white, bottom color=orange!20!white",
+    "top color=white, bottom color=yellow!24!white",
+    "top color=white, bottom color=purple!16!white",
+    "left color=white, right color=blue!20!white",
+)
 
 # Cyrillic <-> Latin visual homoglyphs listed in main.tex (Sec. 1.2.2)
 HOMOGLYPH_PAIRS: Tuple[Tuple[str, str], ...] = (
@@ -159,6 +202,17 @@ class StyleConfig:
     omit_standard_arrows: bool = False
     # GOST п. 4.2.1: flow direction ("TD" = top-down, "LR" = left-to-right)
     flow_direction: str = "TD"
+    # --- v2 Domain Randomization fields (Visio / draw.io / Word / Paint / textbooks) ---
+    stroke_color: str = "black"
+    text_color: str = "black"
+    bold_text: bool = False
+    fill_mode: str = "white"  # "white" | "solid_pastel" | "per_block_pastel" | "gradient"
+    gradient_spec: str = ""
+    drop_shadow: bool = False
+    inline_edge_labels: bool = False
+    tight_crop: bool = False
+    margin_pt: float = 24.0
+    symmetric_merges: bool = False
 
     @property
     def arrow_tikz_spec(self) -> str:
@@ -182,18 +236,32 @@ def sample_style(
     dpi: Optional[int] = None,
     omit_standard_arrows: Optional[bool] = None,
     flow_direction: str = "TD",
+    compact_mode: bool = False,
+    style_preset: Optional[str] = None,
 ) -> StyleConfig:
-    """Samples a coherent randomized visual style for a single document."""
+    """Samples a coherent randomized visual style spanning strict GOST A4 and wild real-world editors."""
     fkey = font_key if font_key in FONT_PROFILES else rng.choice(list(FONT_PROFILES.keys()))
     fsize_cmd, fscale = rng.choice(FONT_SIZES)
 
     # Monospace fonts are wider per character; slightly widen boxes to guarantee zero overflow
     mono_bonus = 1.12 if "mono" in fkey else 1.0
 
-    w_scale = round(rng.uniform(0.95, 1.12) * fscale * mono_bonus, 3)
-    h_scale = round(rng.uniform(0.95, 1.12) * fscale, 3)
+    # Broader shape proportion diversity (tall narrow blocks, wide flat blocks, slim ovals)
+    if compact_mode:
+        w_scale = round(rng.uniform(0.84, 1.32) * fscale * mono_bonus, 3)
+        h_scale = round(rng.uniform(0.82, 1.38) * fscale, 3)
+        diamond_aspect = round(rng.uniform(1.65, 2.85), 2)
+    else:
+        w_scale = round(rng.uniform(0.92, 1.16) * fscale * mono_bonus, 3)
+        h_scale = round(rng.uniform(0.92, 1.18) * fscale, 3)
+        diamond_aspect = round(rng.uniform(1.85, 2.55), 2)
 
-    lw = round(line_width_pt if line_width_pt is not None else rng.uniform(0.55, 1.35), 2)
+    if line_width_pt is not None:
+        lw = round(line_width_pt, 2)
+    else:
+        # 65% standard GOST line widths, 35% bold/thick editor borders (Visio/Word/diagrams.net)
+        lw = round(rng.uniform(0.60, 1.40) if rng.random() < 0.65 else rng.uniform(1.55, 3.40), 2)
+
     astyle = arrow_style_key if arrow_style_key in ARROW_STYLES else rng.choice(list(ARROW_STYLES.keys()))
 
     if branch_labels is not None:
@@ -203,13 +271,91 @@ def sample_style(
         weights = [w for _, w in BRANCH_LABEL_PAIRS]
         t_lbl, f_lbl = rng.choices(pairs, weights=weights, k=1)[0]
 
-    diamond_aspect = round(rng.uniform(2.05, 2.45), 2)
-    trap_angle = rng.randint(68, 76)
-    dy_cm = round(rng.uniform(2.45, 2.78) * h_scale, 2)
-    dx_gap_cm = round(rng.uniform(1.35, 1.70) * w_scale, 2)
-    fill_color = "white" if rng.random() < 0.88 else rng.choice(["black!2", "black!3"])
-    chosen_dpi = dpi if dpi is not None else rng.randint(200, 240)
-    omit_std = omit_standard_arrows if omit_standard_arrows is not None else (rng.random() < 0.42)
+    trap_angle = rng.randint(65, 78)
+
+    # Allow compact tight vertical spacing (short arrows 10-25px) as well as roomy GOST spacing
+    if compact_mode and rng.random() < 0.65:
+        dy_cm = round(rng.uniform(1.75, 2.35) * h_scale, 2)
+        dx_gap_cm = round(rng.uniform(1.05, 1.65) * w_scale, 2)
+    else:
+        dy_cm = round(rng.uniform(2.30, 2.85) * h_scale, 2)
+        dx_gap_cm = round(rng.uniform(1.30, 1.75) * w_scale, 2)
+
+    # Stroke color (50% black, 13% dark gray, 37% colored editor borders)
+    sc_keys = [k for k, _ in EDITOR_STROKE_COLORS]
+    sc_w = [w for _, w in EDITOR_STROKE_COLORS]
+    stroke_color = rng.choices(sc_keys, weights=sc_w, k=1)[0]
+    text_color = "black" if rng.random() < 0.88 else stroke_color
+    bold_text = rng.random() < (0.24 if compact_mode else 0.12)
+
+    # Fill mode: white (44%), uniform pastel (16%), per-block colorful pastel (16%), gradient (24%)
+    r_fill = rng.random()
+    fill_color = "white"
+    fill_mode = "white"
+    gradient_spec = ""
+    if r_fill < 0.44:
+        fill_mode = "white"
+        fill_color = "white" if rng.random() < 0.88 else rng.choice(["black!2", "black!4"])
+    elif r_fill < 0.60:
+        fill_mode = "solid_pastel"
+        fill_color = rng.choice(PASTEL_SOLID_FILLS)
+    elif r_fill < 0.76:
+        fill_mode = "per_block_pastel"
+        fill_color = "white"
+    else:
+        fill_mode = "gradient"
+        gradient_spec = rng.choice(GRADIENT_SPECS)
+
+    drop_shadow = rng.random() < (0.24 if compact_mode else 0.14)
+    inline_edge_labels = rng.random() < 0.24
+    symmetric_merges = rng.random() < 0.30
+    tight_crop = (rng.random() < 0.82) if compact_mode else (rng.random() < 0.20)
+    margin_pt = round(rng.uniform(5.0, 16.0), 1) if tight_crop else round(rng.uniform(18.0, 30.0), 1)
+
+    # Optional explicit showcase presets for demo & verification
+    if style_preset == "blue_gradient":
+        stroke_color = "black"
+        lw = 0.85
+        fill_mode = "gradient"
+        gradient_spec = "top color=white, bottom color=blue!22!white"
+        drop_shadow = False
+        tight_crop = True
+        margin_pt = 10.0
+    elif style_preset == "gray_shadow":
+        stroke_color = "black!85"
+        lw = 0.95
+        fill_mode = "gradient"
+        gradient_spec = "top color=white, bottom color=black!18"
+        drop_shadow = True
+        tight_crop = True
+        margin_pt = 8.0
+    elif style_preset == "green_thick":
+        stroke_color = "olive!80!black"
+        lw = 3.0
+        fill_mode = "white"
+        fill_color = "white"
+        drop_shadow = False
+        tight_crop = True
+        margin_pt = 10.0
+    elif style_preset == "colorful_paint":
+        stroke_color = "black"
+        lw = 1.0
+        fill_mode = "per_block_pastel"
+        bold_text = True
+        drop_shadow = False
+        tight_crop = True
+        margin_pt = 8.0
+    elif style_preset == "drawio_inline":
+        stroke_color = "black"
+        lw = 0.85
+        fill_mode = "white"
+        inline_edge_labels = True
+        symmetric_merges = True
+        tight_crop = True
+        margin_pt = 10.0
+
+    chosen_dpi = dpi if dpi is not None else rng.randint(185, 240)
+    omit_std = omit_standard_arrows if omit_standard_arrows is not None else (rng.random() < 0.40)
 
     return StyleConfig(
         font_key=fkey,
@@ -229,4 +375,14 @@ def sample_style(
         dpi=chosen_dpi,
         omit_standard_arrows=omit_std,
         flow_direction=flow_direction,
+        stroke_color=stroke_color,
+        text_color=text_color,
+        bold_text=bold_text,
+        fill_mode=fill_mode,
+        gradient_spec=gradient_spec,
+        drop_shadow=drop_shadow,
+        inline_edge_labels=inline_edge_labels,
+        tight_crop=tight_crop,
+        margin_pt=margin_pt,
+        symmetric_merges=symmetric_merges,
     )

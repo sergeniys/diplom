@@ -330,17 +330,29 @@ class PageBuilder:
                     edge.dy = round(0.40 + step_w * (k_w - 1 - idx), 3)
                     edge.is_t_merge = True
             else:
-                # No straight vertical stem above target (e.g., after a While/For loop whose exit comes from side).
-                # Highest-dy side edge goes all the way into target.north (creating the vertical drop stem);
-                # remaining side edges T-merge onto that drop stem below it!
-                all_side = order_non_crossing(east_edges + west_edges)
-                total = len(all_side)
-                step = min(0.30, 0.85 / max(1, total))
-                for idx, edge in enumerate(all_side):
-                    edge.dy = round(0.36 + step * (total - 1 - idx), 3)
-                    # The topmost edge (idx == 0) creates the vertical stem to target.north;
-                    # all lower edges T-merge onto it!
-                    edge.is_t_merge = (idx > 0)
+                # No straight vertical stem above target (e.g., after If-Else or While/For).
+                # In real-world draw.io/Visio mode (symmetric_merges=True), 2 opposite branches may meet
+                # cleanly at the same horizontal junction height (symmetric '┴' merge)!
+                if (
+                    self.style.symmetric_merges
+                    and len(east_edges) == 1
+                    and len(west_edges) == 1
+                ):
+                    sym_dy = 0.52
+                    east_edges[0].dy = sym_dy
+                    east_edges[0].is_t_merge = False
+                    west_edges[0].dy = sym_dy
+                    west_edges[0].is_t_merge = True
+                else:
+                    # Strict GOST п. 4.2.3 staggered merge heights (no '+' cross!)
+                    all_side = order_non_crossing(east_edges + west_edges)
+                    total = len(all_side)
+                    step = min(0.30, 0.85 / max(1, total))
+                    for idx, edge in enumerate(all_side):
+                        edge.dy = round(0.36 + step * (total - 1 - idx), 3)
+                        # The topmost edge (idx == 0) creates the vertical stem to target.north;
+                        # all lower edges T-merge onto it!
+                        edge.is_t_merge = (idx > 0)
 
 
 # ==============================================================================
@@ -531,7 +543,12 @@ class IfThenElseBlock(Construct):
         el, er, eh = self.else_body.get_extents(style)
         gap = style.dx_gap_cm
         base = 2.5 * style.width_scale
-        if self.side == "west":
+        if self.side == "symmetric":
+            x_left_dist = max(base, er) + gap * 0.60
+            x_right_dist = max(base, tl) + gap * 0.60
+            wl = x_left_dist + max(base, el)
+            wr = x_right_dist + max(base, tr)
+        elif self.side == "west":
             x2_dist = max(base, tl) + max(base, er) + gap
             wl = x2_dist + max(base, el)
             wr = max(base, tr)
@@ -562,9 +579,30 @@ class IfThenElseBlock(Construct):
         gap = style.dx_gap_cm
 
         then_entry = self.then_body.get_entry_node_id(builder)
+        else_entry = self.else_body.get_entry_node_id(builder)
+
+        if self.side == "symmetric":
+            # Classic draw.io / Visio symmetric two-wing diamond: False -> west, True -> east, symmetric merge below!
+            x_left = cx - (max(base, er) + gap * 0.60)
+            x_right = cx + (max(base, tl) + gap * 0.60)
+            left_lbl = style.true_label if self.invert_labels else style.false_label
+            right_lbl = style.false_label if self.invert_labels else style.true_label
+            builder.add_edge(cond_id, else_entry, label=left_lbl, routing="L_shape", source_port="west", target_port="north")
+            builder.add_edge(cond_id, then_entry, label=right_lbl, routing="L_shape", source_port="east", target_port="north")
+            n_before_l = len(builder.edges)
+            _, else_y = self.else_body.emit(x_left, cy - style.dy_cm, next_target_id, builder, channel_offset)
+            for idx in range(n_before_l, len(builder.edges)):
+                if builder.edges[idx].target == next_target_id and builder.edges[idx].routing == "straight":
+                    builder.edges[idx].routing = "side_merge_west"
+            n_before_r = len(builder.edges)
+            _, then_y = self.then_body.emit(x_right, cy - style.dy_cm, next_target_id, builder, channel_offset)
+            for idx in range(n_before_r, len(builder.edges)):
+                if builder.edges[idx].target == next_target_id and builder.edges[idx].routing == "straight":
+                    builder.edges[idx].routing = "side_merge_east"
+            return (cond_id, min(then_y, else_y))
+
         builder.add_edge(cond_id, then_entry, label=south_lbl, routing="straight", source_port="south", target_port="north")
 
-        else_entry = self.else_body.get_entry_node_id(builder)
         if self.side == "west":
             x2 = cx - (max(base, tl) + max(base, er) + gap)
             builder.add_edge(cond_id, else_entry, label=side_lbl, routing="L_shape", source_port="west", target_port="north")
@@ -1323,7 +1361,8 @@ class ProceduralAlgorithmGenerator:
             then_body = self._build_stage(domain, depth + 1, max_depth, preferred_side=other_side)
             else_cnt = self.rng.randint(1, 2)
             else_body = SequenceBlock([self._pick_atomic(domain, allow_prep=False) for _ in range(else_cnt)])
-            return IfThenElseBlock(cond, then_body, else_body, side=preferred_side, invert_labels=invert)
+            eff_side = "symmetric" if (preferred_side == "symmetric") else preferred_side
+            return IfThenElseBlock(cond, then_body, else_body, side=eff_side, invert_labels=invert)
 
         if kind == "for_prep":
             hdr = self.rng.choice(domain["for_headers"])
@@ -1472,7 +1511,12 @@ class ProceduralAlgorithmGenerator:
             edge_ctr = [0]
             used_canon: Set[str] = set()
 
-            if layout_mode == "single_lr":
+            if layout_mode == "compact_single":
+                doc = self._build_compact_single(
+                    doc_id, dkey, domain, style, node_ctr, edge_ctr,
+                    forced_stages=forced_stages, scenario_tag=scenario_tag,
+                )
+            elif layout_mode == "single_lr":
                 doc = self._build_single_page_lr(
                     doc_id, dkey, domain, style, node_ctr, edge_ctr,
                     scenario_tag=scenario_tag,
@@ -1773,14 +1817,15 @@ class ProceduralAlgorithmGenerator:
                         )
 
             # 3. GOST п. 3.4.3 / 4.1.4: algorithm comments attached to regular blocks (1-2 per page)
-            if self.rng.random() < 0.68:
+            comment_prob = 0.20 if (style.tight_crop and len(page.nodes) <= 9) else 0.68
+            if self.rng.random() < comment_prob:
                 cands = [
                     n for n in page.nodes
                     if n.gost_type in ("process", "decision", "data", "predefined_process", "preparation", "loop_start")
                 ]
                 self.rng.shuffle(cands)
                 added = 0
-                target_cnt = 1 if self.rng.random() < 0.72 else 2
+                target_cnt = 1 if (style.tight_crop or self.rng.random() < 0.72) else 2
                 for n in cands:
                     if added >= target_cnt:
                         break
@@ -1789,7 +1834,8 @@ class ProceduralAlgorithmGenerator:
                         added += 1
 
             # 4. GOST п. 3.3.2.3: alternative dashed link between two distinct compatible blocks
-            if style.flow_direction == "TD" and self.rng.random() < 0.24:
+            dashed_prob = 0.10 if (style.tight_crop and len(page.nodes) <= 9) else 0.24
+            if style.flow_direction == "TD" and self.rng.random() < dashed_prob:
                 compat = [
                     n for n in page.nodes
                     if n.gost_type in ("process", "data", "predefined_process")
@@ -1823,6 +1869,83 @@ class ProceduralAlgorithmGenerator:
                                 break
                         if placed:
                             break
+
+    def _build_compact_single(
+        self,
+        doc_id: str,
+        dkey: str,
+        domain: Dict[str, List[str]],
+        style: StyleConfig,
+        node_ctr: List[int],
+        edge_ctr: List[int],
+        forced_stages: Optional[List[str]],
+        scenario_tag: str,
+    ) -> DocumentSpec:
+        """
+        v2 Real-World Compact Flowchart (4 to 9 large-scale blocks, tight web/textbook framing).
+        Bridges the sim-to-real scale gap so YOLO learns blocks spanning 35%-75% of image width
+        alongside standard A4 full-page GOST flowcharts!
+        """
+        builder = PageBuilder(1, style, node_ctr, edge_ctr)
+        dy = style.dy_cm
+
+        start_txt = "Start" if dkey == "english" else self.rng.choice(START_TEXTS[:-1])
+        end_txt = "End" if dkey == "english" else self.rng.choice(END_TEXTS[:-1])
+
+        items: List[Construct] = []
+        if forced_stages:
+            pattern = forced_stages[0]
+        else:
+            pattern = self.rng.choices(
+                ["linear", "if_else", "if_then", "while_loop", "do_while", "for_prep", "loop_boundary", "parallel", "switch_3way"],
+                weights=[0.30, 0.22, 0.10, 0.14, 0.08, 0.05, 0.04, 0.04, 0.03],
+                k=1,
+            )[0]
+
+        if pattern == "linear":
+            # Classic 4..7 block linear chain (Start -> 2..5 varied blocks -> End)
+            n_mid = self.rng.randint(2, 5)
+            for k in range(n_mid):
+                if k == 0 and self.rng.random() < 0.65:
+                    items.append(SimpleBlock("data", self.rng.choice(domain["inputs"])))
+                elif k == n_mid - 1 and self.rng.random() < 0.65:
+                    items.append(SimpleBlock("data", self.rng.choice(domain["outputs"])))
+                else:
+                    btype = self.rng.choices(["process", "predefined_process", "preparation", "data"], weights=[0.66, 0.14, 0.10, 0.10], k=1)[0]
+                    bank_key = {"process": "processes", "predefined_process": "subroutines", "preparation": "prep_inits", "data": "inputs"}[btype]
+                    items.append(SimpleBlock(btype, self.rng.choice(domain[bank_key])))
+        else:
+            # Optional 1 compact prologue block
+            if self.rng.random() < 0.72:
+                if self.rng.random() < 0.60:
+                    items.append(SimpleBlock("data", self.rng.choice(domain["inputs"])))
+                else:
+                    items.append(SimpleBlock("process", self.rng.choice(domain["inits"])))
+            if self.rng.random() < 0.30:
+                items.append(SimpleBlock("process", self.rng.choice(domain["inits"])))
+
+            side = "symmetric" if (pattern == "if_else" and style.symmetric_merges and self.rng.random() < 0.70) else self.rng.choice(["east", "west"])
+            items.append(self._build_stage(domain, depth=2, max_depth=2, preferred_side=side, force_kind=pattern))
+
+            # Optional 1 compact epilogue output block
+            if self.rng.random() < 0.68:
+                items.append(SimpleBlock("data", self.rng.choice(domain["outputs"])))
+
+        body_seq = SequenceBlock(items)
+        start_id = builder.reserve_node_id()
+        end_id = builder.reserve_node_id()
+        builder.add_node_with_id(start_id, "terminator", start_txt, 0.0, 0.0)
+        entry_id = body_seq.get_entry_node_id(builder)
+        builder.add_edge(start_id, entry_id, routing="straight")
+        _, next_y = body_seq.emit(0.0, -dy, end_id, builder)
+        builder.add_node_with_id(end_id, "terminator", end_txt, 0.0, next_y)
+
+        builder.finalize_merges_and_stems()
+        page = PageSpec(page_num=1, nodes=builder.nodes, edges=builder.edges)
+        return DocumentSpec(
+            doc_id=doc_id, domain=dkey, style=style, pages=[page],
+            break_types=["none"], scenario_tag=scenario_tag,
+        )
 
     def _build_single_page(
         self,
